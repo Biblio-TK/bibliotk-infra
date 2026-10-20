@@ -1,0 +1,12 @@
+# =============================================================================
+# CODEOWNERS - Gobernanza de Infraestructura y Base de Datos (Biblio-TK)
+# =============================================================================
+
+# Propietarios globales del repositorio de infraestructura
+*                   @EGuereca
+
+# Esquema SQL, migraciones Flyway y documentación ER requieren revisión de DBA/Arquitecto
+/database/          @EGuereca
+/docker-compose.yml @EGuereca
+/nginx/             @EGuereca
+/.github/           @EGuereca

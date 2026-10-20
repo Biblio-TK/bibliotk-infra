@@ -1,0 +1,26 @@
+# Variables de entorno locales (se versiona .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Respaldos de base de datos pesados
+backups/*.sql
+backups/*.sql.gz
+backups/*.dump
+!backups/.gitkeep
+
+# Archivos temporales y del sistema operativo
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*.swo
+*~
+
+# IDEs y editores
+.idea/
+.vscode/
+
+# Asegurar versionado completo de database/
+!database/**

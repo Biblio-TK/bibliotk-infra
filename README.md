@@ -1,1 +1,106 @@
-# bibliotk-infra
+# Biblio-TK - Infraestructura, Base de Datos y Orquestación (`infra`)
+
+Repositorio oficial de infraestructura para el **Sistema Integral de Gestión Bibliotecaria (Biblio-TK)**. Orquesta el ecosistema completo mediante **Docker Compose**, gestión de esquemas SQL con **Flyway** (enfoque híbrido sobre **PostgreSQL 16**), **Nginx** como Reverse Proxy y herramientas de operación/respaldo.
+
+---
+
+## Estructura de Repositorios
+
+Se asume que los tres repositorios de la organización están clonados al mismo nivel:
+
+```text
+workspace/
+├── backend/          # API RESTful NestJS + OpenAPI/Scalar
+├── frontend/         # Aplicación Web / PWA en Angular
+└── infra/            # (Este repositorio) Docker Compose, Flyway, Nginx, CI/CD
+```
+
+> **Nota:** Si los repositorios `../backend` o `../frontend` aún no cuentan con su propio `Dockerfile`, puedes copiar las plantillas de respaldo incluidas en [`docker/Dockerfile.backend.dev`](docker/Dockerfile.backend.dev) y [`docker/Dockerfile.frontend.dev`](docker/Dockerfile.frontend.dev).
+
+---
+
+## Arquitectura del Repositorio
+
+```text
+.
+├── .github/
+│   ├── workflows/ci-develop.yml      # Pipeline CI: Compose, Nginx y migración real Flyway
+│   ├── CODEOWNERS                    # Propietarios de código y revisión obligatoria
+│   └── pull_request_template.md      # Plantilla de Pull Request
+├── backups/                          # Carpeta destino para dumps .sql (ignorados en Git)
+├── database/
+│   ├── docs/
+│   │   └── schema-diagram.md         # Diagrama Entidad-Relación vivo (Mermaid erDiagram)
+│   ├── init/
+│   │   └── 01-extensions.sql         # Extensiones base PostgreSQL (pgcrypto, pg_trgm)
+│   ├── migrations/
+│   │   └── V1__initial_schema.sql    # Esquema base inmutable de Biblio-TK
+│   └── seeds/
+│       └── R__seed_dev_data.sql      # Datos semilla repetibles e idempotentes
+├── docker/
+│   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../backend
+│   └── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../frontend
+├── nginx/
+│   └── default.conf                  # Reverse Proxy (/, /api/, /docs + WebSockets)
+├── scripts/
+│   ├── backup-db.sh                  # Exportación de dumps PostgreSQL (pg_dump)
+│   └── restore-db.sh                 # Restauración de dumps PostgreSQL (psql)
+├── .editorconfig
+├── .env.example
+├── .gitignore
+├── AGENTS.md                         # Reglas de gobernanza para IA y desarrolladores
+├── docker-compose.yml                # Orquestación multi-perfil
+└── Makefile                          # Comandos rápidos de operación
+```
+
+---
+
+## Inicio Rápido y Comandos (`Makefile`)
+
+1. Si acabas de clonar el repositorio, asegúrate de tener el archivo `.env` (puedes copiarlo desde `.env.example`):
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Utiliza los comandos automatizados de `Makefile`:
+
+| Comando | Descripción |
+| :--- | :--- |
+| `make up-db` | Levanta **PostgreSQL 16** (`db`), ejecuta **Flyway** (`V1` + `R__`) y levanta **Adminer**. Ideal para desarrollar backend/frontend localmente en el host. |
+| `make up-full` | Levanta todos los servicios del ecosistema (`db`, `flyway`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
+| `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`) o cambios en seeds (`R__`). |
+| `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
+| `make logs` | Muestra los logs en tiempo real de todos los contenedores. |
+| `make down` | Detiene y apaga todos los contenedores activos. |
+| `make backup` | Exporta un respaldo `.sql` de la base de datos hacia `./backups/`. |
+| `make restore FILE=backups/archivo.sql` | Restaura un respaldo `.sql` en el contenedor `db`. |
+
+---
+
+## Accesos y Puertos por Defecto
+
+| Servicio | URL / Puerto | Credenciales / Notas |
+| :--- | :--- | :--- |
+| **PostgreSQL 16 (`db`)** | `localhost:5432` | **Servidor:** `db` (interno) / `localhost` (host)<br>**Usuario:** `admin`<br>**Contraseña:** `admin123`<br>**Base de datos:** `app_db` |
+| **Adminer (Gestor Web BD)** | [http://localhost:8080](http://localhost:8080) | **Sistema:** `PostgreSQL`<br>**Servidor:** `db`<br>**Usuario:** `admin`<br>**Contraseña:** `admin123`<br>**Base de datos:** `app_db` |
+| **Nginx Reverse Proxy** | [http://localhost:80](http://localhost:80) | Enruta `/` -> Frontend, `/api/` -> Backend, `/docs` -> Scalar/Swagger |
+| **Backend API (Directo)** | [http://localhost:3000](http://localhost:3000) | Documentación OpenAPI en [http://localhost:80/docs](http://localhost:80/docs) |
+| **Frontend Angular (Directo)** | [http://localhost:4200](http://localhost:4200) | Con soporte Live Reload vía WebSockets |
+
+---
+
+## Flujo de Trabajo para Cambios al Esquema SQL (Flyway)
+
+1. **Nunca modifiques `V1__initial_schema.sql`** (ni ninguna migración `V*` que ya haya sido integrada a `develop`).
+2. Para agregar una tabla, columna, índice o restricción, crea un nuevo archivo en `database/migrations/` con el prefijo incremental `V<numero>__<descripcion>.sql` (observa el **doble guion bajo** `__`):
+   ```text
+   database/migrations/V2__agregar_tabla_reservas.sql
+   ```
+3. Si necesitas agregar nuevos datos de prueba o catálogos iniciales, edita `database/seeds/R__seed_dev_data.sql` asegurándote de usar cláusulas idempotentes (`ON CONFLICT DO NOTHING`).
+4. Aplica y prueba tu migración ejecutando:
+   ```bash
+   make migrate
+   # O para verificar la reconstrucción completa desde cero:
+   make reset-db
+   ```
+5. Actualiza el diagrama Entidad-Relación en [`database/docs/schema-diagram.md`](database/docs/schema-diagram.md) antes de abrir tu Pull Request.
