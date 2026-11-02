@@ -21,26 +21,70 @@ INSERT INTO configuracion_sistema (clave, valor, tipo_dato, descripcion) VALUES
 ('MAX_RENOVACIONES', '2', 'NUMBER', 'Cantidad máxima de veces que un alumno puede renovar un préstamo en línea')
 ON CONFLICT (clave) DO NOTHING;
 
--- 3. Usuario Super Administrador inicial (Password de ejemplo en bcrypt: "AdminBiblio2026!")
+-- 3. Usuarios iniciales de prueba por rol:
+--    - ADMIN:         ADM-0001 / admin@bibliotk.utt.edu.mx         / AdminBiblio2026!
+--    - BIBLIOTECARIO: BIB-0001 / bibliotecario@bibliotk.utt.edu.mx / BiblioStaff2026!
+--    - LECTOR:        20260001 / lector@bibliotk.utt.edu.mx        / LectorBiblio2026!
 INSERT INTO usuarios (
     matricula_o_identificador, nombre, apellidos, email, password_hash,
-    carrera_o_area, rol, estado, limite_libros, dias_prestamo, fecha_aprobacion
-) VALUES (
+    telefono, carrera_o_area, rol, estado, limite_libros, dias_prestamo, fecha_aprobacion
+) VALUES
+(
     'ADM-0001',
     'Administrador',
     'General del Sistema',
     'admin@bibliotk.utt.edu.mx',
-    '$2b$10$wT8b2Z8Y9k1X5vM3nQ7pCOuR4eL6jH0gF2dS1aP9yV8cB5nM4xK2e',
+    '$2b$10$OhcqiO7AN4VfkOWvhlNuU.ZOrN6el6bOF6H11GrDARdHygSMjRiBu',
+    '8711000001',
     'Dirección de Tecnologías de la Información',
     'ADMIN',
     'ACTIVO',
     10,
     30,
     NOW()
+),
+(
+    'BIB-0001',
+    'Laura Elena',
+    'Mendoza Garza',
+    'bibliotecario@bibliotk.utt.edu.mx',
+    '$2b$10$VpQB8GEIPmGmSHxq1kVKxOsEtXYWeMH1oC7OrG.ndtLwfFdOwejKu',
+    '8711000002',
+    'Coordinación de Servicios Bibliotecarios',
+    'BIBLIOTECARIO',
+    'ACTIVO',
+    5,
+    14,
+    NOW()
+),
+(
+    '20260001',
+    'Carlos Eduardo',
+    'Ramírez Treviño',
+    'lector@bibliotk.utt.edu.mx',
+    '$2b$10$0gyC2EIQ09ei12ckBMKLau1n1Pc4GKUNK4T0/rQRpFERfqrZJnE6C',
+    '8711000003',
+    'Ingeniería en Desarrollo y Gestión de Software',
+    'LECTOR',
+    'ACTIVO',
+    3,
+    14,
+    NOW()
 )
-ON CONFLICT (matricula_o_identificador) DO NOTHING;
+ON CONFLICT (matricula_o_identificador) DO UPDATE SET
+    password_hash = EXCLUDED.password_hash,
+    email = EXCLUDED.email,
+    rol = EXCLUDED.rol,
+    estado = EXCLUDED.estado;
 
--- 4. Registro del primer Log en el sistema (Idempotente)
+-- 4. Credenciales digitales QR para los usuarios iniciales activos
+INSERT INTO credenciales_qr (usuario_id, qr_token_hash, esta_activa, fecha_emision)
+SELECT id, 'QR-BIBLIOTK-' || matricula_o_identificador, TRUE, NOW()
+FROM usuarios
+WHERE matricula_o_identificador IN ('ADM-0001', 'BIB-0001', '20260001')
+ON CONFLICT (usuario_id) DO NOTHING;
+
+-- 5. Registro del primer Log en el sistema (Idempotente)
 INSERT INTO logs_sistema (
     usuario_id, rol_en_momento, nivel, modulo, accion, detalles_adicionales, direccion_ip
 )
