@@ -76,8 +76,8 @@ services:
       - full
       - apps
     build:
-      context: ../backend
-      dockerfile: Dockerfile
+      context: ${BACKEND_CONTEXT:-../bibliotk-backend}
+      dockerfile: ${BACKEND_DOCKERFILE:-Dockerfile}
     container_name: bibliotk-backend
     restart: unless-stopped
     environment:
@@ -89,8 +89,19 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-admin123}
       DB_NAME: ${DB_NAME:-app_db}
       DATABASE_URL: postgresql://${DB_USER:-admin}:${DB_PASSWORD:-admin123}@db:5432/${DB_NAME:-app_db}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-bibliotk-dev-jwt-secret-key-2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost,http://localhost:80,http://localhost:4200}
+    volumes:
+      - ./assets:/usr/src/app/public/assets:ro
     ports:
       - "${BACKEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -107,8 +118,8 @@ services:
       - full
       - apps
     build:
-      context: ../frontend
-      dockerfile: Dockerfile
+      context: ${FRONTEND_CONTEXT:-../bibliotk-frontend}
+      dockerfile: ${FRONTEND_DOCKERFILE:-../bibliotk-infra/docker/Dockerfile.frontend.dev}
     container_name: bibliotk-frontend
     restart: unless-stopped
     ports:
@@ -131,9 +142,12 @@ services:
       - "${NGINX_PORT:-80}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./assets:/usr/share/nginx/html/assets:ro
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     networks:
       - bibliotk-net
 

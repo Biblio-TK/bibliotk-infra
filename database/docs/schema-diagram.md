@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql) y extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -209,3 +209,21 @@ erDiagram
 | `motivo_multa` | `RETRASO`, `DANO_MATERIAL`, `PERDIDA_MATERIAL` |
 | `estado_multa` | `PENDIENTE`, `PAGADA_EFECTIVO`, `CONDONADA` |
 | `nivel_log` | `INFO`, `WARNING`, `CRITICO`, `SEGURIDAD`, `SYNC_OFFLINE` |
+
+## Índices de Rendimiento del Catálogo (V1 + V2)
+
+| Índice | Tabla | Columnas / Expresión | Tipo | Migración | Propósito |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `idx_libros_titulo_trgm` | `libros` | `titulo` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V1` | Búsqueda parcial `ILIKE` por título (RF-11) |
+| `idx_libros_subtitulo_trgm` | `libros` | `subtitulo` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V2` | Búsqueda parcial `ILIKE` por subtítulo sin degradar a Seq Scan |
+| `idx_libros_isbn_trgm` | `libros` | `isbn` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V2` | Búsqueda parcial `ILIKE` por ISBN en catálogo |
+| `idx_libros_editorial_trgm` | `libros` | `editorial` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V2` | Búsqueda parcial `ILIKE` por editorial en inventario |
+| `idx_autores_nombre_trgm` | `autores` | `nombre_completo` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V1` | Búsqueda parcial `ILIKE` por autor (RF-11) |
+| `idx_categorias_nombre_trgm` | `categorias` | `nombre` (`gin_trgm_ops`) | GIN (`pg_trgm`) | `V2` | Búsqueda parcial `ILIKE` por nombre de categoría |
+| `idx_libros_isbn` | `libros` | `isbn` | B-Tree | `V1` | Búsqueda exacta por ISBN |
+| `idx_libros_categoria` | `libros` | `categoria_id` | B-Tree | `V1` | Filtrado por categoría y conteo de catálogo |
+| `idx_libros_categoria_formato` | `libros` | `categoria_id, formato` | B-Tree | `V2` | Filtrado combinado por facetas (categoría + formato) |
+| `idx_libros_autores_autor_id` | `libros_autores` | `autor_id, libro_id` | B-Tree | `V2` | Cruce inverso autor → libros y recomendaciones |
+| `idx_ejemplares_libro_estado` | `ejemplares` | `libro_id, estado` | B-Tree | `V1` | Cálculo de disponibilidad por libro (RF-12) |
+| `idx_ejemplares_ubicacion` | `ejemplares` | `pasillo, estante` | B-Tree | `V2` | Consultas de ubicación topográfica exacta (RF-12) |
+| `idx_ejemplares_disponibles_libro` | `ejemplares` | `libro_id` (`WHERE estado = 'DISPONIBLE'`) | B-Tree parcial | `V2` | Verificación rápida de disponibilidad inmediata |
