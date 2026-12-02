@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql) y [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql) y [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -212,7 +212,7 @@ erDiagram
 | `estado_multa` | `PENDIENTE`, `PAGADA_EFECTIVO`, `CONDONADA` |
 | `nivel_log` | `INFO`, `WARNING`, `CRITICO`, `SEGURIDAD`, `SYNC_OFFLINE` |
 
-## Índices de Rendimiento del Catálogo (V1 + V2)
+## Índices de Rendimiento (V1 + V2 + V4)
 
 | Índice | Tabla | Columnas / Expresión | Tipo | Migración | Propósito |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -229,3 +229,5 @@ erDiagram
 | `idx_ejemplares_libro_estado` | `ejemplares` | `libro_id, estado` | B-Tree | `V1` | Cálculo de disponibilidad por libro (RF-12) |
 | `idx_ejemplares_ubicacion` | `ejemplares` | `pasillo, estante` | B-Tree | `V2` | Consultas de ubicación topográfica exacta (RF-12) |
 | `idx_ejemplares_disponibles_libro` | `ejemplares` | `libro_id` (`WHERE estado = 'DISPONIBLE'`) | B-Tree parcial | `V2` | Verificación rápida de disponibilidad inmediata |
+| `idx_cola_sync_estado_timestamp` | `cola_sincronizacion_offline` | `sincronizado_exitosamente, timestamp_evento_local DESC` | B-Tree | `V4` | Filtrado de sincronizaciones pendientes/exitosas por orden cronológico (RF-19, RF-20) |
+| `idx_cola_sync_bibliotecario_id` | `cola_sincronizacion_offline` | `bibliotecario_id` | B-Tree | `V4` | Consulta de historial y bitácora offline por operador |

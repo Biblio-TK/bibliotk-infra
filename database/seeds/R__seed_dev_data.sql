@@ -3,6 +3,7 @@
 -- Motor: PostgreSQL 16
 -- Archivo: R__seed_dev_data.sql
 -- Descripción: Datos semilla repetibles e idempotentes (Flyway Repeatable Migration)
+--              Unificado 100% con bibliotk-backend/src/database/seed.ts
 -- =============================================================================
 
 -- 1. Categorías base mostradas en el Wireframe del Catálogo (Pág. 19)
@@ -21,7 +22,24 @@ INSERT INTO configuracion_sistema (clave, valor, tipo_dato, descripcion) VALUES
 ('MAX_RENOVACIONES', '2', 'NUMBER', 'Cantidad máxima de veces que un alumno puede renovar un préstamo en línea')
 ON CONFLICT (clave) DO NOTHING;
 
--- 3. Usuarios iniciales de prueba por rol:
+-- 3. Normalización previa de registros semilla legados (evita violación UNIQUE en email)
+UPDATE usuarios
+SET matricula_o_identificador = 'ADM-0001'
+WHERE email = 'admin@bibliotk.utt.edu.mx'
+  AND matricula_o_identificador <> 'ADM-0001'
+  AND NOT EXISTS (
+      SELECT 1 FROM usuarios WHERE matricula_o_identificador = 'ADM-0001'
+  );
+
+UPDATE usuarios
+SET matricula_o_identificador = 'BIB-0001'
+WHERE email IN ('bibliotecario@bibliotk.utt.edu.mx', 'biblio@bibliotk.utt.edu.mx')
+  AND matricula_o_identificador <> 'BIB-0001'
+  AND NOT EXISTS (
+      SELECT 1 FROM usuarios WHERE matricula_o_identificador = 'BIB-0001'
+  );
+
+-- 4. Usuarios iniciales de prueba por rol (idénticos a bibliotk-backend/src/database/seed.ts):
 --    - ADMIN:         ADM-0001 / admin@bibliotk.utt.edu.mx         / AdminBiblio2026!
 --    - BIBLIOTECARIO: BIB-0001 / bibliotecario@bibliotk.utt.edu.mx / BiblioStaff2026!
 --    - LECTOR:        20260001 / lector@bibliotk.utt.edu.mx        / LectorBiblio2026!
@@ -79,21 +97,43 @@ INSERT INTO usuarios (
     NOW()
 )
 ON CONFLICT (matricula_o_identificador) DO UPDATE SET
-    password_hash = EXCLUDED.password_hash,
+    nombre = EXCLUDED.nombre,
+    apellidos = EXCLUDED.apellidos,
     email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    telefono = EXCLUDED.telefono,
+    carrera_o_area = EXCLUDED.carrera_o_area,
     rol = EXCLUDED.rol,
     estado = EXCLUDED.estado,
+    limite_libros = EXCLUDED.limite_libros,
+    dias_prestamo = EXCLUDED.dias_prestamo,
     acepto_terminos = TRUE,
-    fecha_consentimiento_datos = COALESCE(usuarios.fecha_consentimiento_datos, EXCLUDED.fecha_consentimiento_datos);
+    fecha_consentimiento_datos = COALESCE(
+        usuarios.fecha_consentimiento_datos,
+        EXCLUDED.fecha_consentimiento_datos
+    );
 
--- 4. Credenciales digitales QR para los usuarios iniciales activos
-INSERT INTO credenciales_qr (usuario_id, qr_token_hash, esta_activa, fecha_emision)
-SELECT id, 'QR-BIBLIOTK-' || matricula_o_identificador, TRUE, NOW()
+-- 5. Credenciales digitales QR para los usuarios iniciales activos (con vigencia de 2 años)
+INSERT INTO credenciales_qr (
+    usuario_id, qr_token_hash, esta_activa, fecha_emision, fecha_expiracion
+)
+SELECT
+    id,
+    'QR-BIBLIOTK-' || matricula_o_identificador,
+    TRUE,
+    NOW(),
+    NOW() + INTERVAL '2 years'
 FROM usuarios
 WHERE matricula_o_identificador IN ('ADM-0001', 'BIB-0001', '20260001')
-ON CONFLICT (usuario_id) DO NOTHING;
+ON CONFLICT (usuario_id) DO UPDATE SET
+    qr_token_hash = EXCLUDED.qr_token_hash,
+    esta_activa = TRUE,
+    fecha_expiracion = COALESCE(
+        credenciales_qr.fecha_expiracion,
+        EXCLUDED.fecha_expiracion
+    );
 
--- 5. Registro del primer Log en el sistema (Idempotente)
+-- 6. Registro del primer Log en el sistema (Idempotente)
 INSERT INTO logs_sistema (
     usuario_id, rol_en_momento, nivel, modulo, accion, detalles_adicionales, direccion_ip
 )
