@@ -31,3 +31,39 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Respaldos Automatizados de PostgreSQL (Riesgos #9 y #12)
+  # ---------------------------------------------------------------------------
+  db-backup:
+    profiles:
+      - full
+      - prod
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backup
+    image: bibliotk-db-backup:latest
+    container_name: bibliotk-db-backup
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+      BACKUP_EXEC_MODE: direct
+      BACKUP_DIR: /backups
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin123}
+      DB_NAME: ${DB_NAME:-app_db}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-7}
+      BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-4}
+      BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      BACKUP_ENCRYPTION_KEY_FILE: ${BACKUP_ENCRYPTION_KEY_FILE:-}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - bibliotk-net

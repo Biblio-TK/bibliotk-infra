@@ -43,7 +43,9 @@ workspace/
 ├── docker/
 │   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../bibliotk-backend
 │   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../bibliotk-frontend
-│   └── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
+│   ├── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
+│   ├── Dockerfile.backup             # Contenedor cron PostgreSQL 16 para respaldos automatizados
+│   └── backup-entrypoint.sh          # Entrypoint cron (retención + cifrado opcional)
 ├── nginx/
 │   ├── certs/                        # Certificados SSL/TLS locales (ignorados en Git)
 │   ├── snippets/                     # Cabeceras de seguridad HTTP (HSTS, CSP, Permissions-Policy)
@@ -83,8 +85,9 @@ workspace/
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
 | `make logs` | Muestra los logs en tiempo real de todos los contenedores. |
 | `make down` | Detiene y apaga todos los contenedores activos. |
-| `make backup` | Exporta un respaldo `.sql` de la base de datos hacia `./backups/`. |
-| `make restore FILE=backups/archivo.sql` | Restaura un respaldo `.sql` en el contenedor `db`. |
+| `make backup` | Ejecuta un respaldo comprimido (`pg_dump -Fc`, cifrado opcional AES-256) hacia `./backups/daily/`. |
+| `make backup-weekly` | Ejecuta respaldo diario y genera copia semanal en `./backups/weekly/`. |
+| `make restore FILE=ruta [FORCE=1]` | Valida integridad/descifrado, crea respaldo preventivo y restaura `.dump`, `.sql.gz`, `.sql` o `.enc`. |
 
 ---
 
@@ -116,3 +119,22 @@ workspace/
    make reset-db
    ```
 5. Actualiza el diagrama Entidad-Relación en [`database/docs/schema-diagram.md`](database/docs/schema-diagram.md) antes de abrir tu Pull Request.
+
+---
+
+## Política de Respaldos Automatizados y Restauración (Riesgos #9 y #12)
+
+El archivo [`docker-compose.prod.yml`](docker-compose.prod.yml) incorpora el servicio dedicado **`db-backup`** (`postgres:16-alpine` + `crond`), montando `./backups:/backups` y ejecutando [`scripts/backup-db.sh`](scripts/backup-db.sh) de forma periódica (por defecto todos los días a las `02:00`, configurable vía `BACKUP_CRON`).
+
+- **Compresión e integridad:** los respaldos se generan en formato binario comprimido `pg_dump -Fc -Z 6` (`.dump`) y se validan automáticamente con `pg_restore --list` antes de confirmar su escritura.
+- **Retención GFS:** conserva los últimos `BACKUP_RETENTION_DAILY` (`7`) respaldos en `./backups/daily/` y copia cada domingo (`BACKUP_WEEKLY_DAY=7`) hacia `./backups/weekly/` conservando los últimos `BACKUP_RETENTION_WEEKLY` (`4`).
+- **Cifrado en reposo (Riesgo #12):** define `BACKUP_ENCRYPTION_KEY` en `.env` (o `BACKUP_ENCRYPTION_KEY_FILE` apuntando a un archivo con permisos `600`) para cifrar automáticamente cada respaldo con **OpenSSL `AES-256-CBC` + `PBKDF2` + `salt`** (extensión `.dump.enc`).
+- **Restauración segura ([`scripts/restore-db.sh`](scripts/restore-db.sh)):**
+  ```bash
+  # Restauración interactiva (exige escribir 'SI' y genera backup previo en ./backups/pre-restore/)
+  make restore FILE=backups/daily/backup_app_db_20261202_020000.dump.enc
+
+  # Restauración no interactiva
+  make restore FILE=backups/daily/backup_app_db_20261202_020000.dump.enc FORCE=1
+  ```
+  Soporta formatos `.dump`, `.sql.gz`, `.sql` y sus variantes `.enc`. Antes de modificar PostgreSQL, verifica el descifrado y la estructura del archivo, y guarda un respaldo preventivo automático en `./backups/pre-restore/` para permitir rollback inmediato.

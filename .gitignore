@@ -4,10 +4,14 @@
 .env.*.local
 !.env.example
 
-# Respaldos de base de datos pesados
+# Respaldos de base de datos pesados y archivos cifrados
 backups/*.sql
 backups/*.sql.gz
 backups/*.dump
+backups/*.enc
+backups/daily/*
+backups/weekly/*
+backups/pre-restore/*
 !backups/.gitkeep
 
 # Archivos temporales y del sistema operativo
