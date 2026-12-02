@@ -39,9 +39,11 @@ workspace/
 │       └── R__seed_dev_data.sql      # Datos semilla repetibles e idempotentes
 ├── docker/
 │   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../backend
-│   └── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../frontend
+│   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../frontend
+│   └── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
 ├── nginx/
-│   └── default.conf                  # Reverse Proxy (/, /api/, /docs + WebSockets)
+│   ├── default.conf                  # Reverse Proxy desarrollo (/, /api/, /uploads/, /docs)
+│   └── prod.conf                     # Nginx producción SPA/PWA (gzip, caché ngsw, /uploads/)
 ├── scripts/
 │   ├── backup-db.sh                  # Exportación de dumps PostgreSQL (pg_dump)
 │   └── restore-db.sh                 # Restauración de dumps PostgreSQL (psql)
@@ -66,8 +68,9 @@ workspace/
 
 | Comando | Descripción |
 | :--- | :--- |
-| `make up-db` | Levanta **PostgreSQL 16** (`db`), ejecuta **Flyway** (`V1` + `R__`) y levanta **Adminer**. Ideal para desarrollar backend/frontend localmente en el host. |
-| `make up-full` | Levanta todos los servicios del ecosistema (`db`, `flyway`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
+| `make up-db` | Levanta **PostgreSQL 16** (`db`), **MinIO** (`minio`), ejecuta **Flyway** (`V1`..`V3` + `R__`), inicializa el bucket y levanta **Adminer**. |
+| `make up-full` | Levanta todos los servicios del ecosistema en desarrollo (`db`, `flyway`, `minio`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
+| `make up-prod` | Compila y levanta el stack de producción usando `docker-compose.prod.yml` y `nginx/prod.conf` (SPA/PWA estática). |
 | `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`) o cambios en seeds (`R__`). |
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
 | `make logs` | Muestra los logs en tiempo real de todos los contenedores. |
@@ -83,7 +86,8 @@ workspace/
 | :--- | :--- | :--- |
 | **PostgreSQL 16 (`db`)** | `localhost:5432` | **Servidor:** `db` (interno) / `localhost` (host)<br>**Usuario:** `admin`<br>**Contraseña:** `admin123`<br>**Base de datos:** `app_db` |
 | **Adminer (Gestor Web BD)** | [http://localhost:8080](http://localhost:8080) | **Sistema:** `PostgreSQL`<br>**Servidor:** `db`<br>**Usuario:** `admin`<br>**Contraseña:** `admin123`<br>**Base de datos:** `app_db` |
-| **Nginx Reverse Proxy** | [http://localhost:80](http://localhost:80) | Enruta `/` -> Frontend, `/api/` -> Backend, `/docs` -> Scalar/Swagger |
+| **Nginx Reverse Proxy** | [http://localhost:80](http://localhost:80) | Enruta `/` -> Frontend, `/api/` -> Backend, `/uploads/` -> MinIO, `/docs` -> Scalar/Swagger |
+| **MinIO API / Consola S3** | `localhost:9000` / [http://localhost:9001](http://localhost:9001) | **Usuario:** `bibliotk`<br>**Contraseña:** `bibliotk123456`<br>**Bucket:** `bibliotk-uploads` |
 | **Backend API (Directo)** | [http://localhost:3000](http://localhost:3000) | Documentación OpenAPI en [http://localhost:80/docs](http://localhost:80/docs) |
 | **Frontend Angular (Directo)** | [http://localhost:4200](http://localhost:4200) | Con soporte Live Reload vía WebSockets |
 

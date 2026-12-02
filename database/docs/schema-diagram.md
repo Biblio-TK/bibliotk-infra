@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql) y extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql) y [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -45,6 +45,8 @@ erDiagram
         UUID aprobado_por_id FK
         TIMESTAMPTZ fecha_aprobacion
         TEXT motivo_rechazo_o_suspension
+        BOOLEAN acepto_terminos
+        TIMESTAMPTZ fecha_consentimiento_datos
         TIMESTAMPTZ ultimo_acceso
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at

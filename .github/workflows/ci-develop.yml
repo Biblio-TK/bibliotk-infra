@@ -22,11 +22,15 @@ jobs:
       - name: 2. Copy .env.example to .env
         run: cp .env.example .env
 
-      - name: 3. Validate Docker Compose syntax
-        run: docker compose --profile full config -q
+      - name: 3. Validate Docker Compose syntax (dev & prod)
+        run: |
+          docker compose --profile full config -q
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full config -q
 
-      - name: 4. Validate Nginx configuration
-        run: docker run --rm -v $(pwd)/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+      - name: 4. Validate Nginx configuration (dev & prod)
+        run: |
+          docker run --rm -v $(pwd)/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+          docker run --rm -v $(pwd)/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
 
       - name: 5. Start PostgreSQL and run real Flyway SQL migrations
         run: |
