@@ -125,6 +125,7 @@ services:
     build:
       context: ${BACKEND_CONTEXT:-../bibliotk-backend}
       dockerfile: ${BACKEND_DOCKERFILE:-Dockerfile}
+      target: development
     container_name: bibliotk-backend
     restart: unless-stopped
     environment:
