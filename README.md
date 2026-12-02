@@ -1,4 +1,4 @@
-# Biblio-TK - Infraestructura, Base de Datos y Orquestación (`infra`)
+# Biblio-TK - Infraestructura, Base de Datos y Orquestación (`bibliotk-infra`)
 
 Repositorio oficial de infraestructura para el **Sistema Integral de Gestión Bibliotecaria (Biblio-TK)**. Orquesta el ecosistema completo mediante **Docker Compose**, gestión de esquemas SQL con **Flyway** (enfoque híbrido sobre **PostgreSQL 16**), **Nginx** como Reverse Proxy y herramientas de operación/respaldo.
 
@@ -10,12 +10,12 @@ Se asume que los tres repositorios de la organización están clonados al mismo 
 
 ```text
 workspace/
-├── backend/          # API RESTful NestJS + OpenAPI/Scalar
-├── frontend/         # Aplicación Web / PWA en Angular
-└── infra/            # (Este repositorio) Docker Compose, Flyway, Nginx, CI/CD
+├── bibliotk-backend/   # API RESTful NestJS + OpenAPI/Scalar
+├── bibliotk-frontend/  # Aplicación Web / PWA en Angular
+└── bibliotk-infra/     # (Este repositorio) Docker Compose, Flyway, Nginx, CI/CD
 ```
 
-> **Nota:** Si los repositorios `../backend` o `../frontend` aún no cuentan con su propio `Dockerfile`, puedes copiar las plantillas de respaldo incluidas en [`docker/Dockerfile.backend.dev`](docker/Dockerfile.backend.dev) y [`docker/Dockerfile.frontend.dev`](docker/Dockerfile.frontend.dev).
+> **Nota:** Si los repositorios `../bibliotk-backend` o `../bibliotk-frontend` aún no cuentan con su propio `Dockerfile`, puedes copiar las plantillas de respaldo incluidas en [`docker/Dockerfile.backend.dev`](docker/Dockerfile.backend.dev) y [`docker/Dockerfile.frontend.dev`](docker/Dockerfile.frontend.dev).
 
 ---
 
@@ -34,12 +34,15 @@ workspace/
 │   ├── init/
 │   │   └── 01-extensions.sql         # Extensiones base PostgreSQL (pgcrypto, pg_trgm)
 │   ├── migrations/
-│   │   └── V1__initial_schema.sql    # Esquema base inmutable de Biblio-TK
+│   │   ├── V1__initial_schema.sql                   # Esquema base inmutable de Biblio-TK
+│   │   ├── V2__optimize_catalog_indexes.sql         # Índices pg_trgm y B-Tree para catálogo
+│   │   ├── V3__add_usuarios_consentimiento_datos.sql # Columnas de consentimiento legal (usuarios)
+│   │   └── V4__offline_sync_indexes.sql             # Índices en cola_sincronizacion_offline
 │   └── seeds/
 │       └── R__seed_dev_data.sql      # Datos semilla repetibles e idempotentes
 ├── docker/
-│   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../backend
-│   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../frontend
+│   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../bibliotk-backend
+│   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../bibliotk-frontend
 │   └── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
 ├── nginx/
 │   ├── certs/                        # Certificados SSL/TLS locales (ignorados en Git)
@@ -72,11 +75,11 @@ workspace/
 
 | Comando | Descripción |
 | :--- | :--- |
-| `make up-db` | Levanta **PostgreSQL 16** (`db`), **MinIO** (`minio`), ejecuta **Flyway** (`V1`..`V3` + `R__`), inicializa el bucket y levanta **Adminer**. |
+| `make up-db` | Levanta **PostgreSQL 16** (`db`), **MinIO** (`minio`), ejecuta **Flyway** (`V1`..`V4` + `R__`), inicializa el bucket y levanta **Adminer**. |
 | `make up-full` | Levanta todos los servicios del ecosistema en desarrollo (`db`, `flyway`, `minio`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
 | `make up-prod` | Compila y levanta el stack de producción usando `docker-compose.prod.yml` y `nginx/prod.conf` (HTTPS/SSL + SPA/PWA estática). |
 | `make gen-ssl` | Genera una CA local y certificado SSL/TLS SAN en `nginx/certs/` para pruebas o despliegue LAN (ver [`nginx/SSL_SETUP.md`](nginx/SSL_SETUP.md)). |
-| `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`) o cambios en seeds (`R__`). |
+| `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`, `V4__`) o cambios en seeds (`R__`). |
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
 | `make logs` | Muestra los logs en tiempo real de todos los contenedores. |
 | `make down` | Detiene y apaga todos los contenedores activos. |
