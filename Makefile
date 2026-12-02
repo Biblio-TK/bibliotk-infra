@@ -2,7 +2,7 @@
 # Makefile de Automatización de Infraestructura - Biblio-TK
 # =============================================================================
 
-.PHONY: help up-db up-storage up-full up-prod gen-ssl migrate reset-db logs down backup restore
+.PHONY: help up-db up-storage up-full up-prod gen-ssl migrate reset-db logs down backup backup-weekly restore
 
 .DEFAULT_GOAL := help
 
@@ -43,8 +43,11 @@ logs: ## Muestra logs en tiempo real de los contenedores activos
 down: ## Detiene y elimina los contenedores activos
 	docker compose --profile full down --remove-orphans
 
-backup: ## Exporta un dump .sql de la base de datos en ./backups/
+backup: ## Ejecuta un respaldo comprimido (y cifrado si aplica) hacia ./backups/daily/
 	./scripts/backup-db.sh
 
-restore: ## Restaura un dump .sql (Uso: make restore FILE=backups/archivo.sql)
-	./scripts/restore-db.sh $(FILE)
+backup-weekly: ## Ejecuta un respaldo diario + copia semanal en ./backups/weekly/
+	./scripts/backup-db.sh --weekly
+
+restore: ## Restaura un respaldo (.dump, .sql.gz, .sql o .enc) (Uso: make restore FILE=backups/daily/archivo.dump [FORCE=1])
+	./scripts/restore-db.sh $(if $(FORCE),--force,) $(FILE)

@@ -26,6 +26,8 @@ jobs:
         run: |
           docker compose --profile full config -q
           docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full config -q
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod config -q
+          bash -n scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
 
       - name: 4. Validate Nginx configuration (dev & prod)
         run: |
