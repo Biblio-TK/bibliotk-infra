@@ -27,7 +27,8 @@ ON CONFLICT (clave) DO NOTHING;
 --    - LECTOR:        20260001 / lector@bibliotk.utt.edu.mx        / LectorBiblio2026!
 INSERT INTO usuarios (
     matricula_o_identificador, nombre, apellidos, email, password_hash,
-    telefono, carrera_o_area, rol, estado, limite_libros, dias_prestamo, fecha_aprobacion
+    telefono, carrera_o_area, rol, estado, limite_libros, dias_prestamo, fecha_aprobacion,
+    acepto_terminos, fecha_consentimiento_datos
 ) VALUES
 (
     'ADM-0001',
@@ -41,6 +42,8 @@ INSERT INTO usuarios (
     'ACTIVO',
     10,
     30,
+    NOW(),
+    TRUE,
     NOW()
 ),
 (
@@ -55,6 +58,8 @@ INSERT INTO usuarios (
     'ACTIVO',
     5,
     14,
+    NOW(),
+    TRUE,
     NOW()
 ),
 (
@@ -69,13 +74,17 @@ INSERT INTO usuarios (
     'ACTIVO',
     3,
     14,
+    NOW(),
+    TRUE,
     NOW()
 )
 ON CONFLICT (matricula_o_identificador) DO UPDATE SET
     password_hash = EXCLUDED.password_hash,
     email = EXCLUDED.email,
     rol = EXCLUDED.rol,
-    estado = EXCLUDED.estado;
+    estado = EXCLUDED.estado,
+    acepto_terminos = TRUE,
+    fecha_consentimiento_datos = COALESCE(usuarios.fecha_consentimiento_datos, EXCLUDED.fecha_consentimiento_datos);
 
 -- 4. Credenciales digitales QR para los usuarios iniciales activos
 INSERT INTO credenciales_qr (usuario_id, qr_token_hash, esta_activa, fecha_emision)

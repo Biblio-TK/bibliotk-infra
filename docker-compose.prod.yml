@@ -1,0 +1,27 @@
+# =============================================================================
+# Override de Producción - Biblio-TK
+# Uso: docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build
+# =============================================================================
+
+services:
+  backend:
+    environment:
+      NODE_ENV: production
+
+  frontend:
+    profiles: !override
+      - dev-only
+
+  nginx:
+    build:
+      context: ${FRONTEND_CONTEXT:-../bibliotk-frontend}
+      dockerfile: ../bibliotk-infra/docker/Dockerfile.nginx.prod
+    image: bibliotk-nginx-prod:latest
+    volumes:
+      - ./nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./assets:/usr/share/nginx/infra/assets:ro
+    depends_on: !override
+      backend:
+        condition: service_healthy
+      minio:
+        condition: service_healthy

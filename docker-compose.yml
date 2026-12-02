@@ -69,6 +69,53 @@ services:
       - bibliotk-net
 
   # ---------------------------------------------------------------------------
+  # 3.1. Almacenamiento de Objetos S3-Compatible (MinIO) - Arranca por defecto
+  # ---------------------------------------------------------------------------
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: bibliotk-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-bibliotk}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-bibliotk123456}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - bibliotk-net
+
+  # ---------------------------------------------------------------------------
+  # 3.2. Inicialización idempotente del Bucket en MinIO - Arranca por defecto
+  # ---------------------------------------------------------------------------
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-pgsty/mc:latest}
+    container_name: bibliotk-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-bibliotk}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-bibliotk123456}
+      MINIO_BUCKET: ${MINIO_BUCKET:-bibliotk-uploads}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$MINIO_BUCKET" &&
+        mc anonymous set download "local/$$MINIO_BUCKET"
+    networks:
+      - bibliotk-net
+
+  # ---------------------------------------------------------------------------
   # 4. API Backend (NestJS) - Profiles: full, apps
   # ---------------------------------------------------------------------------
   backend:
@@ -92,6 +139,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:-bibliotk-dev-jwt-secret-key-2026}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost,http://localhost:80,http://localhost:4200}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${MINIO_BUCKET:-bibliotk-uploads}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-bibliotk}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-bibliotk123456}
+      S3_FORCE_PATH_STYLE: "true"
+      UPLOADS_PUBLIC_PREFIX: /uploads
     volumes:
       - ./assets:/usr/src/app/public/assets:ro
     ports:
@@ -106,6 +160,10 @@ services:
       db:
         condition: service_healthy
       flyway:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      minio-init:
         condition: service_completed_successfully
     networks:
       - bibliotk-net
@@ -142,18 +200,22 @@ services:
       - "${NGINX_PORT:-80}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./assets:/usr/share/nginx/html/assets:ro
+      - ./assets:/usr/share/nginx/infra/assets:ro
     depends_on:
       backend:
         condition: service_healthy
       frontend:
         condition: service_started
+      minio:
+        condition: service_healthy
     networks:
       - bibliotk-net
 
 volumes:
   dbdata:
     name: bibliotk-pgdata
+  miniodata:
+    name: bibliotk-miniodata
 
 networks:
   bibliotk-net:
