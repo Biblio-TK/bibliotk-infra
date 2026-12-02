@@ -2,7 +2,7 @@
 # Makefile de Automatización de Infraestructura - Biblio-TK
 # =============================================================================
 
-.PHONY: help up-db up-storage up-full up-prod migrate reset-db logs down backup restore
+.PHONY: help up-db up-storage up-full up-prod gen-ssl migrate reset-db logs down backup restore
 
 .DEFAULT_GOAL := help
 
@@ -24,8 +24,11 @@ up-db: ## Levanta PostgreSQL (db), MinIO, ejecuta migraciones Flyway y levanta A
 up-full: ## Levanta todos los servicios del ecosistema en desarrollo (BD, Flyway, MinIO, Adminer, Backend, Frontend, Nginx)
 	docker compose --profile full up -d --build
 
-up-prod: ## Levanta el ecosistema en modo producción (SPA/PWA compilada en Nginx + MinIO + Backend)
+up-prod: ## Levanta el ecosistema en modo producción (SPA/PWA compilada en Nginx HTTPS + MinIO + Backend)
 	docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d --build
+
+gen-ssl: ## Genera CA local y certificado SSL/TLS autofirmado (SAN) en nginx/certs/
+	./scripts/generate-ssl-certs.sh
 
 migrate: ## Ejecuta Flyway para aplicar nuevas migraciones V2__, V3__ o seeds R__
 	docker compose run --rm flyway migrate
