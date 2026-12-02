@@ -42,10 +42,14 @@ workspace/
 │   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../frontend
 │   └── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
 ├── nginx/
+│   ├── certs/                        # Certificados SSL/TLS locales (ignorados en Git)
+│   ├── snippets/                     # Cabeceras de seguridad HTTP (HSTS, CSP, Permissions-Policy)
+│   ├── SSL_SETUP.md                  # Guía HTTPS (Let's Encrypt / CA local Rocky Linux y móviles)
 │   ├── default.conf                  # Reverse Proxy desarrollo (/, /api/, /uploads/, /docs)
-│   └── prod.conf                     # Nginx producción SPA/PWA (gzip, caché ngsw, /uploads/)
+│   └── prod.conf                     # Nginx producción HTTPS SPA/PWA (TLS 1.2/1.3, caché ngsw, /uploads/)
 ├── scripts/
 │   ├── backup-db.sh                  # Exportación de dumps PostgreSQL (pg_dump)
+│   ├── generate-ssl-certs.sh         # Generador de CA local y certificado SSL SAN para pruebas/LAN
 │   └── restore-db.sh                 # Restauración de dumps PostgreSQL (psql)
 ├── .editorconfig
 ├── .env.example
@@ -70,7 +74,8 @@ workspace/
 | :--- | :--- |
 | `make up-db` | Levanta **PostgreSQL 16** (`db`), **MinIO** (`minio`), ejecuta **Flyway** (`V1`..`V3` + `R__`), inicializa el bucket y levanta **Adminer**. |
 | `make up-full` | Levanta todos los servicios del ecosistema en desarrollo (`db`, `flyway`, `minio`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
-| `make up-prod` | Compila y levanta el stack de producción usando `docker-compose.prod.yml` y `nginx/prod.conf` (SPA/PWA estática). |
+| `make up-prod` | Compila y levanta el stack de producción usando `docker-compose.prod.yml` y `nginx/prod.conf` (HTTPS/SSL + SPA/PWA estática). |
+| `make gen-ssl` | Genera una CA local y certificado SSL/TLS SAN en `nginx/certs/` para pruebas o despliegue LAN (ver [`nginx/SSL_SETUP.md`](nginx/SSL_SETUP.md)). |
 | `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`) o cambios en seeds (`R__`). |
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
 | `make logs` | Muestra los logs en tiempo real de todos los contenedores. |

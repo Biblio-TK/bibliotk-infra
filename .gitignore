@@ -24,3 +24,13 @@ Thumbs.db
 
 # Asegurar versionado completo de database/
 !database/**
+
+# Certificados SSL generados localmente y retos ACME (no versionar claves privadas)
+nginx/certs/*.pem
+nginx/certs/*.key
+nginx/certs/*.crt
+nginx/certs/*.csr
+nginx/certs/*.srl
+nginx/certbot/*
+!nginx/certs/.gitkeep
+!nginx/certbot/.gitkeep
