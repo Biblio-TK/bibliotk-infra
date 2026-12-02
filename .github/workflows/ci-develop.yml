@@ -22,11 +22,17 @@ jobs:
       - name: 2. Copy .env.example to .env
         run: cp .env.example .env
 
-      - name: 3. Validate Docker Compose syntax (dev & prod)
+      - name: 3. Validate Docker Compose syntax (dev & standalone prod)
         run: |
           docker compose --profile full config -q
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile full config -q
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod config -q
+          DB_USER="ci_prod_user" \
+          DB_PASSWORD="ci_prod_strong_password_2026" \
+          DB_NAME="bibliotk_prod" \
+          JWT_SECRET="ci-super-secret-jwt-key-minimum-32-characters" \
+          CORS_ORIGIN="https://biblioteca.utt.edu.mx" \
+          MINIO_ROOT_USER="ci_minio_admin" \
+          MINIO_ROOT_PASSWORD="ci_minio_strong_password_2026" \
+          docker compose -f docker-compose.prod.yml config -q
           bash -n scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
 
       - name: 4. Validate Nginx configuration (dev & prod)

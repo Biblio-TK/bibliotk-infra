@@ -15,7 +15,7 @@ workspace/
 └── bibliotk-infra/     # (Este repositorio) Docker Compose, Flyway, Nginx, CI/CD
 ```
 
-> **Nota:** Si los repositorios `../bibliotk-backend` o `../bibliotk-frontend` aún no cuentan con su propio `Dockerfile`, puedes copiar las plantillas de respaldo incluidas en [`docker/Dockerfile.backend.dev`](docker/Dockerfile.backend.dev) y [`docker/Dockerfile.frontend.dev`](docker/Dockerfile.frontend.dev).
+> **Nota:** Los repositorios `../bibliotk-backend` y `../bibliotk-frontend` ya incluyen sus propios `Dockerfile` multi-stage de producción (y en desarrollo también existen las plantillas de respaldo en [`docker/Dockerfile.backend.dev`](docker/Dockerfile.backend.dev) y [`docker/Dockerfile.frontend.dev`](docker/Dockerfile.frontend.dev)).
 
 ---
 
@@ -43,7 +43,6 @@ workspace/
 ├── docker/
 │   ├── Dockerfile.backend.dev        # Dockerfile de respaldo para ../bibliotk-backend
 │   ├── Dockerfile.frontend.dev       # Dockerfile de respaldo para ../bibliotk-frontend
-│   ├── Dockerfile.nginx.prod         # Build multi-stage Angular SPA/PWA + Nginx
 │   ├── Dockerfile.backup             # Contenedor cron PostgreSQL 16 para respaldos automatizados
 │   └── backup-entrypoint.sh          # Entrypoint cron (retención + cifrado opcional)
 ├── nginx/
@@ -58,9 +57,11 @@ workspace/
 │   └── restore-db.sh                 # Restauración de dumps PostgreSQL (psql)
 ├── .editorconfig
 ├── .env.example
+├── .env.prod.example
 ├── .gitignore
 ├── AGENTS.md                         # Reglas de gobernanza para IA y desarrolladores
-├── docker-compose.yml                # Orquestación multi-perfil
+├── docker-compose.yml                # Orquestación de desarrollo multi-perfil
+├── docker-compose.prod.yml           # Orquestación standalone de producción (redes segmentadas)
 └── Makefile                          # Comandos rápidos de operación
 ```
 
@@ -79,7 +80,10 @@ workspace/
 | :--- | :--- |
 | `make up-db` | Levanta **PostgreSQL 16** (`db`), **MinIO** (`minio`), ejecuta **Flyway** (`V1`..`V4` + `R__`), inicializa el bucket y levanta **Adminer**. |
 | `make up-full` | Levanta todos los servicios del ecosistema en desarrollo (`db`, `flyway`, `minio`, `adminer`, `backend`, `frontend`, `nginx`) con `--profile full`. |
-| `make up-prod` | Compila y levanta el stack de producción usando `docker-compose.prod.yml` y `nginx/prod.conf` (HTTPS/SSL + SPA/PWA estática). |
+| `make up-prod` | Compila y levanta el stack standalone de producción usando [`.env.prod.example`](.env.prod.example) (copiado a `.env.prod`) y [`docker-compose.prod.yml`](docker-compose.prod.yml). |
+| `make down-prod` | Detiene y elimina los contenedores del stack de producción. |
+| `make logs-prod` | Muestra logs en tiempo real del stack de producción. |
+| `make config-prod` | Valida que las variables obligatorias de `.env.prod` y `docker-compose.prod.yml` estén completas. |
 | `make gen-ssl` | Genera una CA local y certificado SSL/TLS SAN en `nginx/certs/` para pruebas o despliegue LAN (ver [`nginx/SSL_SETUP.md`](nginx/SSL_SETUP.md)). |
 | `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`, `V4__`) o cambios en seeds (`R__`). |
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
@@ -91,7 +95,10 @@ workspace/
 
 ---
 
-## Accesos y Puertos por Defecto
+## Accesos y Puertos por Defecto (Desarrollo)
+
+> [!IMPORTANT]
+> En **producción** ([`docker-compose.prod.yml`](docker-compose.prod.yml)) no se levanta Adminer, Flyway ejecuta **exclusivamente** `database/migrations/` (sin `database/seeds/`), no se exponen puertos internos (`5432`, `3000`, `9000`, `9001`) y las redes están segmentadas (`public-net` para `nginx`/`frontend` y `internal-net` aislada para `db`/`flyway`/`db-backup`, sin acceso directo de `nginx`/`frontend` hacia PostgreSQL). Copie `.env.prod.example` a `.env.prod` y genere contraseñas fuertes antes de ejecutar `make up-prod`.
 
 | Servicio | URL / Puerto | Credenciales / Notas |
 | :--- | :--- | :--- |
