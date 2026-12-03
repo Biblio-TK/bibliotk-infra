@@ -38,3 +38,4 @@ nginx/certs/*.srl
 nginx/certbot/*
 !nginx/certs/.gitkeep
 !nginx/certbot/.gitkeep
+.env.prod
