@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql) y [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql) [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql) y [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -9,6 +9,9 @@ Este documento contiene la representación viva y exacta del esquema de base de 
 ```mermaid
 erDiagram
     usuarios ||--o| credenciales_qr : "posee (usuario_id)"
+    usuarios ||--o| mfa_credenciales : "configura MFA (usuario_id)"
+    usuarios ||--o{ mfa_codigos_respaldo : "respaldo MFA (usuario_id)"
+    usuarios ||--o{ mfa_pruebas_consumidas : "consume pruebas step-up (usuario_id)"
     usuarios ||--o{ usuarios : "aprueba (aprobado_por_id)"
     usuarios ||--o{ libros : "registra (registrado_por_id)"
     usuarios ||--o{ ejemplares : "registra (registrado_por_id)"
@@ -60,6 +63,33 @@ erDiagram
         TIMESTAMPTZ fecha_emision
         TIMESTAMPTZ fecha_expiracion
         TIMESTAMPTZ updated_at
+    }
+
+    mfa_credenciales {
+        UUID id PK
+        UUID usuario_id FK,UK
+        TEXT secreto_cifrado
+        BOOLEAN habilitado
+        BIGINT ultimo_paso_totp
+        INTEGER intentos_fallidos
+        TIMESTAMPTZ bloqueado_hasta
+        TIMESTAMPTZ fecha_activacion
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    mfa_codigos_respaldo {
+        UUID id PK
+        UUID usuario_id FK
+        TEXT codigo_hash
+        TIMESTAMPTZ usado_en
+        TIMESTAMPTZ created_at
+    }
+
+    mfa_pruebas_consumidas {
+        UUID jti PK
+        UUID usuario_id FK
+        TIMESTAMPTZ expira_en
     }
 
     categorias {

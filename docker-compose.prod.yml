@@ -141,6 +141,9 @@ services:
       DATABASE_URL: postgresql://${DB_USER:?DB_USER es obligatorio en produccion}:${DB_PASSWORD:?DB_PASSWORD es obligatorio en produccion}@db:5432/${DB_NAME:?DB_NAME es obligatorio en produccion}?schema=public
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio en produccion}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      MFA_ENFORCED: ${MFA_ENFORCED:-true}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY es obligatorio en produccion}
+      MFA_ISSUER: ${MFA_ISSUER:-Biblio-TK}
       CORS_ORIGIN: ${CORS_ORIGIN:?CORS_ORIGIN es obligatorio en produccion}
       GOOGLE_BOOKS_API_URL: ${GOOGLE_BOOKS_API_URL:-https://www.googleapis.com/books/v1/volumes}
       OPEN_LIBRARY_API_URL: ${OPEN_LIBRARY_API_URL:-https://openlibrary.org/api/books}
