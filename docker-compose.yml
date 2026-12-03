@@ -143,6 +143,8 @@ services:
       GOOGLE_BOOKS_API_URL: ${GOOGLE_BOOKS_API_URL:-https://www.googleapis.com/books/v1/volumes}
       OPEN_LIBRARY_API_URL: ${OPEN_LIBRARY_API_URL:-https://openlibrary.org/api/books}
       EXTERNAL_API_TIMEOUT_MS: ${EXTERNAL_API_TIMEOUT_MS:-4000}
+      RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe}
+      RECAPTCHA_VERIFY_URL: ${RECAPTCHA_VERIFY_URL:-https://www.google.com/recaptcha/api/siteverify}
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${MINIO_BUCKET:-bibliotk-uploads}
@@ -182,8 +184,12 @@ services:
     build:
       context: ${FRONTEND_CONTEXT:-../bibliotk-frontend}
       dockerfile: ${FRONTEND_DOCKERFILE:-../bibliotk-infra/docker/Dockerfile.frontend.dev}
+      args:
+        RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI}
     container_name: bibliotk-frontend
     restart: unless-stopped
+    environment:
+      RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI}
     ports:
       - "${FRONTEND_PORT:-4200}:4200"
     depends_on:
