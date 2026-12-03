@@ -139,6 +139,9 @@ services:
       DATABASE_URL: postgresql://${DB_USER:-admin}:${DB_PASSWORD:-admin123}@db:5432/${DB_NAME:-app_db}?schema=public
       JWT_SECRET: ${JWT_SECRET:-bibliotk-dev-jwt-secret-key-2026}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      MFA_ENFORCED: ${MFA_ENFORCED:-false}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      MFA_ISSUER: ${MFA_ISSUER:-Biblio-TK}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost,http://localhost:80,http://localhost:4200}
       GOOGLE_BOOKS_API_URL: ${GOOGLE_BOOKS_API_URL:-https://www.googleapis.com/books/v1/volumes}
       OPEN_LIBRARY_API_URL: ${OPEN_LIBRARY_API_URL:-https://openlibrary.org/api/books}

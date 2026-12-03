@@ -29,6 +29,7 @@ jobs:
           DB_PASSWORD="ci_prod_strong_password_2026" \
           DB_NAME="bibliotk_prod" \
           JWT_SECRET="ci-super-secret-jwt-key-minimum-32-characters" \
+          MFA_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
           CORS_ORIGIN="https://biblioteca.utt.edu.mx" \
           MINIO_ROOT_USER="ci_minio_admin" \
           MINIO_ROOT_PASSWORD="ci_minio_strong_password_2026" \

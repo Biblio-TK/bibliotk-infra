@@ -37,7 +37,8 @@ workspace/
 │   │   ├── V1__initial_schema.sql                   # Esquema base inmutable de Biblio-TK
 │   │   ├── V2__optimize_catalog_indexes.sql         # Índices pg_trgm y B-Tree para catálogo
 │   │   ├── V3__add_usuarios_consentimiento_datos.sql # Columnas de consentimiento legal (usuarios)
-│   │   └── V4__offline_sync_indexes.sql             # Índices en cola_sincronizacion_offline
+│   │   ├── V4__offline_sync_indexes.sql             # Índices en cola_sincronizacion_offline
+│   │   └── V5__add_mfa.sql                          # Tablas MFA (TOTP, respaldo, pruebas step-up)
 │   └── seeds/
 │       └── R__seed_dev_data.sql      # Datos semilla repetibles e idempotentes
 ├── docker/
@@ -85,7 +86,7 @@ workspace/
 | `make logs-prod` | Muestra logs en tiempo real del stack de producción. |
 | `make config-prod` | Valida que las variables obligatorias de `.env.prod` y `docker-compose.prod.yml` estén completas. |
 | `make gen-ssl` | Genera una CA local y certificado SSL/TLS SAN en `nginx/certs/` para pruebas o despliegue LAN (ver [`nginx/SSL_SETUP.md`](nginx/SSL_SETUP.md)). |
-| `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__`, `V3__`, `V4__`) o cambios en seeds (`R__`). |
+| `make migrate` | Ejecuta `docker compose run --rm flyway migrate` para aplicar nuevas migraciones (`V2__` ... `V5__`) o cambios en seeds (`R__`). |
 | `make reset-db` | Destruye los volúmenes (`docker compose down -v`) y reconstruye la base de datos limpia desde `V1__initial_schema.sql`. |
 | `make logs` | Muestra los logs en tiempo real de todos los contenedores. |
 | `make down` | Detiene y apaga todos los contenedores activos. |
@@ -145,3 +146,9 @@ El archivo [`docker-compose.prod.yml`](docker-compose.prod.yml) incorpora el ser
   make restore FILE=backups/daily/backup_app_db_20261202_020000.dump.enc FORCE=1
   ```
   Soporta formatos `.dump`, `.sql.gz`, `.sql` y sus variantes `.enc`. Antes de modificar PostgreSQL, verifica el descifrado y la estructura del archivo, y guarda un respaldo preventivo automático en `./backups/pre-restore/` para permitir rollback inmediato.
+
+---
+
+## MFA: clave de cifrado y respaldos
+
+`V5__add_mfa.sql` crea las tablas `mfa_*`. Los secretos TOTP se guardan **cifrados** (AES-256-GCM); la clave (`MFA_ENCRYPTION_KEY`) vive solo en el `.env`/`.env.prod` y **no** forma parte de los dumps de `backups/`. Resguárdala por separado: sin ella, los secretos de un backup restaurado son inservibles y habrá que reiniciar el MFA con `npm run mfa:reset` (backend).
