@@ -5,7 +5,7 @@
 PROD_ENV_FILE ?= $(if $(wildcard .env.prod),.env.prod,.env)
 PROD_COMPOSE = docker compose --env-file $(PROD_ENV_FILE) -f docker-compose.prod.yml
 
-.PHONY: help up-db up-storage up-full up-prod down-prod logs-prod config-prod gen-ssl migrate reset-db logs down backup backup-weekly restore
+.PHONY: help up-db up-storage up-full up-prod up-prod-ghcr down-prod logs-prod config-prod seed-prod gen-ssl migrate reset-db logs down backup backup-weekly restore
 
 .DEFAULT_GOAL := help
 
@@ -30,6 +30,11 @@ up-full: ## Levanta todos los servicios del ecosistema en desarrollo (BD, Flyway
 up-prod: ## Compila y levanta el stack standalone de producción usando .env.prod y docker-compose.prod.yml
 	$(PROD_COMPOSE) up -d --build
 
+up-prod-ghcr: ## Descarga imágenes precompiladas de GHCR y levanta el stack standalone de producción
+	$(PROD_COMPOSE) pull db flyway minio minio-init nginx backend frontend
+	$(PROD_COMPOSE) build db-backup
+	$(PROD_COMPOSE) up -d --no-build
+
 down-prod: ## Detiene y elimina los contenedores del stack standalone de producción
 	$(PROD_COMPOSE) down --remove-orphans
 
@@ -38,6 +43,12 @@ logs-prod: ## Muestra logs en tiempo real del stack de producción
 
 config-prod: ## Valida la configuración standalone de producción contra PROD_ENV_FILE
 	$(PROD_COMPOSE) config -q
+
+seed-prod: ## Carga datos semilla idempotentes (R__seed_dev_data.sql y dist/database/seed.js) en producción
+	@DB_USER=$$(grep -E '^DB_USER=' $(PROD_ENV_FILE) | tail -n 1 | cut -d'=' -f2- | tr -d "\"'"); \
+	DB_NAME=$$(grep -E '^DB_NAME=' $(PROD_ENV_FILE) | tail -n 1 | cut -d'=' -f2- | tr -d "\"'"); \
+	docker exec -i bibliotk-db-prod psql -v ON_ERROR_STOP=1 -U "$$DB_USER" -d "$$DB_NAME" < database/seeds/R__seed_dev_data.sql
+	docker exec bibliotk-backend-prod node dist/database/seed.js
 
 gen-ssl: ## Genera CA local y certificado SSL/TLS autofirmado (SAN) en nginx/certs/
 	./scripts/generate-ssl-certs.sh
