@@ -31,10 +31,14 @@ jobs:
           JWT_SECRET="ci-super-secret-jwt-key-minimum-32-characters" \
           MFA_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
           CORS_ORIGIN="https://biblioteca.utt.edu.mx" \
+          RECAPTCHA_SECRET_KEY="ci_recaptcha_secret_key" \
+          RECAPTCHA_SITE_KEY="ci_recaptcha_site_key" \
+          BACKEND_IMAGE="ghcr.io/biblio-tk/bibliotk-backend:develop" \
+          FRONTEND_IMAGE="ghcr.io/biblio-tk/bibliotk-frontend:develop" \
           MINIO_ROOT_USER="ci_minio_admin" \
           MINIO_ROOT_PASSWORD="ci_minio_strong_password_2026" \
           docker compose -f docker-compose.prod.yml config -q
-          bash -n scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
+          bash -n scripts/deploy-vps.sh scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
 
       - name: 4. Validate Nginx configuration (dev & prod)
         run: |

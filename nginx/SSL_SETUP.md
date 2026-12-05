@@ -24,17 +24,23 @@ Para cumplir con el **Riesgo #12** (*cifrado en tránsito*), habilitar el regist
      -d bibliotk.tudominio.edu.mx \
      --agree-tos -m admin@tudominio.edu.mx --non-interactive
    ```
-4. Apunta `SSL_CERTS_DIR` en tu `.env` de `bibliotk-infra` al directorio emitido por Let's Encrypt (que contiene `fullchain.pem` y `privkey.pem`):
+4. Copia los archivos reales (desreferenciando los symlinks con `-L` para evitar errores dentro del contenedor Nginx) hacia `./nginx/certs/`:
+   ```bash
+   sudo cp -L /etc/letsencrypt/live/bibliotk.tudominio.edu.mx/fullchain.pem ./nginx/certs/fullchain.pem
+   sudo cp -L /etc/letsencrypt/live/bibliotk.tudominio.edu.mx/privkey.pem ./nginx/certs/privkey.pem
+   sudo chown "$USER:$USER" ./nginx/certs/*.pem && chmod 600 ./nginx/certs/privkey.pem
+   ```
+   Y asegúrate de tener en `.env.prod`:
    ```env
-   SSL_CERTS_DIR=/etc/letsencrypt/live/bibliotk.tudominio.edu.mx
+   SSL_CERTS_DIR=./nginx/certs
    ```
 5. Levanta el stack de producción:
    ```bash
    make up-prod
    ```
-6. Configura un hook de renovación automática en Certbot para recargar Nginx tras renovar:
+6. Configura un hook de renovación automática en Certbot para copiar los nuevos certificados y recargar Nginx:
    ```bash
-   sudo certbot renew --deploy-hook "docker exec bibliotk-nginx nginx -s reload"
+   sudo certbot renew --deploy-hook "cp -L /etc/letsencrypt/live/bibliotk.tudominio.edu.mx/fullchain.pem /ruta/a/bibliotk-infra/nginx/certs/fullchain.pem && cp -L /etc/letsencrypt/live/bibliotk.tudominio.edu.mx/privkey.pem /ruta/a/bibliotk-infra/nginx/certs/privkey.pem && chmod 600 /ruta/a/bibliotk-infra/nginx/certs/privkey.pem && docker exec bibliotk-nginx-prod nginx -s reload"
    ```
 
 ---

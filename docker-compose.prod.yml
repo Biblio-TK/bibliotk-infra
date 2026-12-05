@@ -132,7 +132,7 @@ services:
       context: ${BACKEND_CONTEXT:-../bibliotk-backend}
       dockerfile: ${BACKEND_PROD_DOCKERFILE:-Dockerfile}
       target: production
-    image: bibliotk-backend:prod
+    image: ${BACKEND_IMAGE:-bibliotk-backend:prod}
     container_name: bibliotk-backend-prod
     restart: always
     environment:
@@ -192,8 +192,8 @@ services:
       dockerfile: ${FRONTEND_PROD_DOCKERFILE:-Dockerfile}
       target: runtime
       args:
-        RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:?RECAPTCHA_SITE_KEY es obligatorio en produccion}
-    image: bibliotk-frontend:prod
+        RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
+    image: ${FRONTEND_IMAGE:-bibliotk-frontend:prod}
     container_name: bibliotk-frontend-prod
     restart: always
     environment:
