@@ -9,11 +9,14 @@ on:
     branches:
       - develop
       - main
+  workflow_dispatch:
 
 jobs:
   validate-infra:
     name: Validate Docker Compose, Nginx & Flyway SQL
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: 1. Checkout repository
@@ -60,3 +63,43 @@ jobs:
       - name: 6. Tear down containers and volumes
         if: always()
         run: docker compose down -v --remove-orphans
+
+  deploy-infra:
+    name: Deploy Infrastructure & Migrations to VPS
+    needs: validate-infra
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-infra-develop
+      cancel-in-progress: false
+    permissions:
+      contents: read
+
+    steps:
+      - name: Deploy infrastructure to VPS via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
+        run: |
+          if [ -z "${VPS_HOST:-}" ] || [ -z "${VPS_USER:-}" ] || [ -z "${VPS_SSH_KEY:-}" ]; then
+            echo "::notice::Secrets de VPS (VPS_HOST/VPS_USER/VPS_SSH_KEY) aún no configurados; se omite el despliegue remoto."
+            exit 0
+          fi
+
+          DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/bibliotk/bibliotk-infra}"
+          SSH_PORT="${VPS_PORT:-22}"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          trap 'rm -f ~/.ssh/id_deploy' EXIT
+
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new \
+            "${VPS_USER}@${VPS_HOST}" \
+            "cd '${DEPLOY_PATH}' && ./scripts/deploy-vps.sh infra"
