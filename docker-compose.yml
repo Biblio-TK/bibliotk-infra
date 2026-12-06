@@ -33,7 +33,7 @@ services:
   # 2. Gestión de Esquemas y Migraciones SQL (Flyway) - Arranca por defecto
   # ---------------------------------------------------------------------------
   flyway:
-    image: flyway/flyway:10-alpine
+    image: ${FLYWAY_IMAGE:-flyway/flyway:10.22.0}
     container_name: bibliotk-flyway
     command: migrate
     environment:
