@@ -49,7 +49,7 @@ services:
   # 2. Migraciones SQL (Flyway 10) - Exclusivamente database/migrations (sin seeds)
   # ---------------------------------------------------------------------------
   flyway:
-    image: flyway/flyway:10-alpine
+    image: ${FLYWAY_IMAGE:-flyway/flyway:10.22.0}
     container_name: bibliotk-flyway-prod
     restart: "no"
     command: migrate
