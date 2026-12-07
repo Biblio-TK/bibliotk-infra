@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql) [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql) y [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql), [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql), [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql), [`V6__libros_costo_estimado.sql`](../migrations/V6__libros_costo_estimado.sql) y [`V7__solicitudes_autoprestamo.sql`](../migrations/V7__solicitudes_autoprestamo.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -30,6 +30,11 @@ erDiagram
     libros ||--o{ ejemplares : "dispone_de (libro_id)"
     ejemplares ||--o{ prestamos : "se_presta_en (ejemplar_id)"
     prestamos ||--o{ multas : "origina (prestamo_id)"
+    usuarios ||--o{ solicitudes_autoprestamo : "crea (usuario_id)"
+    usuarios ||--o{ solicitudes_autoprestamo : "autoriza (bibliotecario_autorizador_id)"
+    solicitudes_autoprestamo ||--o{ solicitudes_autoprestamo_ejemplares : "contiene (solicitud_id)"
+    ejemplares ||--o{ solicitudes_autoprestamo_ejemplares : "referencia (ejemplar_id)"
+    prestamos ||--o| solicitudes_autoprestamo_ejemplares : "materializa (prestamo_id)"
 
     usuarios {
         UUID id PK
@@ -227,6 +232,29 @@ erDiagram
         UUID actualizado_por_id FK
         TIMESTAMPTZ updated_at
     }
+
+    solicitudes_autoprestamo {
+        UUID id PK
+        VARCHAR folio UK
+        UUID usuario_id FK
+        UUID bibliotecario_autorizador_id FK
+        estado_solicitud_autoprestamo estado
+        TIMESTAMPTZ expira_en
+        TIMESTAMPTZ autorizada_en
+        TIMESTAMPTZ cancelada_en
+        TEXT motivo_cancelacion
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    solicitudes_autoprestamo_ejemplares {
+        UUID id PK
+        UUID solicitud_id FK
+        UUID ejemplar_id FK
+        BOOLEAN autorizado
+        UUID prestamo_id FK
+        TIMESTAMPTZ created_at
+    }
 ```
 
 ## Tipos Enumerados (`ENUM`)
@@ -242,8 +270,9 @@ erDiagram
 | `motivo_multa` | `RETRASO`, `DANO_MATERIAL`, `PERDIDA_MATERIAL` |
 | `estado_multa` | `PENDIENTE`, `PAGADA_EFECTIVO`, `CONDONADA` |
 | `nivel_log` | `INFO`, `WARNING`, `CRITICO`, `SEGURIDAD`, `SYNC_OFFLINE` |
+| `estado_solicitud_autoprestamo` | `PENDIENTE`, `AUTORIZADA`, `CANCELADA`, `EXPIRADA` |
 
-## Índices de Rendimiento (V1 + V2 + V4)
+## Índices de Rendimiento (V1 + V2 + V4 + V6 + V7)
 
 | Índice | Tabla | Columnas / Expresión | Tipo | Migración | Propósito |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -261,4 +290,10 @@ erDiagram
 | `idx_ejemplares_ubicacion` | `ejemplares` | `pasillo, estante` | B-Tree | `V2` | Consultas de ubicación topográfica exacta (RF-12) |
 | `idx_ejemplares_disponibles_libro` | `ejemplares` | `libro_id` (`WHERE estado = 'DISPONIBLE'`) | B-Tree parcial | `V2` | Verificación rápida de disponibilidad inmediata |
 | `idx_cola_sync_estado_timestamp` | `cola_sincronizacion_offline` | `sincronizado_exitosamente, timestamp_evento_local DESC` | B-Tree | `V4` | Filtrado de sincronizaciones pendientes/exitosas por orden cronológico (RF-19, RF-20) |
+| `idx_ejemplares_ubicacion_completa` | `ejemplares` | `pasillo, estante, nivel_repisa` | B-Tree | `V6` | Catálogo deduplicado de ubicaciones físicas (`GET /libros/ubicaciones`) |
+| `idx_solicitudes_autoprestamo_estado_expira` | `solicitudes_autoprestamo` | `estado, expira_en` | B-Tree | `V7` | Listado y expiración de solicitudes pendientes de autopréstamo |
+| `idx_solicitudes_autoprestamo_usuario_estado` | `solicitudes_autoprestamo` | `usuario_id, estado` | B-Tree | `V7` | Consulta de solicitudes por lector |
+| `idx_solicitudes_autoprestamo_created_at` | `solicitudes_autoprestamo` | `created_at DESC` | B-Tree | `V7` | Ordenamiento cronológico descendente de solicitudes |
+| `idx_solicitudes_autoprestamo_ejemplares_solicitud` | `solicitudes_autoprestamo_ejemplares` | `solicitud_id` | B-Tree | `V7` | Hidratación en lote de ejemplares por solicitud |
+| `idx_solicitudes_autoprestamo_ejemplares_ejemplar` | `solicitudes_autoprestamo_ejemplares` | `ejemplar_id` | B-Tree | `V7` | Auditoría y trazabilidad por ejemplar solicitado |
 | `idx_cola_sync_bibliotecario_id` | `cola_sincronizacion_offline` | `bibliotecario_id` | B-Tree | `V4` | Consulta de historial y bitácora offline por operador |
