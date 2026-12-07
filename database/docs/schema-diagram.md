@@ -121,6 +121,7 @@ erDiagram
         formato_material formato
         TEXT url_recurso_digital
         INT categoria_id FK
+        DECIMAL costo_estimado
         BOOLEAN extraido_de_api
         UUID registrado_por_id FK
         TIMESTAMPTZ created_at
