@@ -19,7 +19,7 @@ INSERT INTO configuracion_sistema (clave, valor, tipo_dato, descripcion) VALUES
 ('MONTO_MULTA_DIARIA', '15.00', 'NUMBER', 'Cargo en MXN generado automáticamente por cada día de retraso'),
 ('DIAS_PRESTAMO_DEFAULT', '14', 'NUMBER', 'Plazo estándar de préstamo en días (Acorde a credencial en Wireframe)'),
 ('MAX_LIBROS_DEFAULT', '3', 'NUMBER', 'Límite de ejemplares prestados simultáneamente por lector'),
-('MAX_RENOVACIONES', '2', 'NUMBER', 'Cantidad máxima de veces que un alumno puede renovar un préstamo en línea')
+('MAX_RENOVACIONES', '1', 'NUMBER', 'Cantidad máxima de veces que un alumno puede renovar un préstamo en línea (1 por préstamo dentro de la ventana previa al vencimiento)')
 ON CONFLICT (clave) DO NOTHING;
 
 -- 3. Normalización previa de registros semilla legados (evita violación UNIQUE en email)
