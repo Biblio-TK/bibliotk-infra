@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql), [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql), [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql), [`V6__libros_costo_estimado.sql`](../migrations/V6__libros_costo_estimado.sql), [`V7__solicitudes_autoprestamo.sql`](../migrations/V7__solicitudes_autoprestamo.sql), [`V8__update_max_renovaciones_default.sql`](../migrations/V8__update_max_renovaciones_default.sql) y [`V9__password_reset.sql`](../migrations/V9__password_reset.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql), [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql), [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql), [`V6__libros_costo_estimado.sql`](../migrations/V6__libros_costo_estimado.sql), [`V7__solicitudes_autoprestamo.sql`](../migrations/V7__solicitudes_autoprestamo.sql), [`V8__update_max_renovaciones_default.sql`](../migrations/V8__update_max_renovaciones_default.sql), [`V9__password_reset.sql`](../migrations/V9__password_reset.sql), [`V10__sesiones_usuario.sql`](../migrations/V10__sesiones_usuario.sql) y [`V11__preguntas_seguridad.sql`](../migrations/V11__preguntas_seguridad.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -13,6 +13,9 @@ erDiagram
     usuarios ||--o{ mfa_codigos_respaldo : "respaldo MFA (usuario_id)"
     usuarios ||--o{ mfa_pruebas_consumidas : "consume pruebas step-up (usuario_id)"
     usuarios ||--o{ tokens_recuperacion_password : "genera (usuario_id)"
+    usuarios ||--o{ sesiones_usuario : "inicia (usuario_id)"
+    usuarios ||--o{ sesiones_usuario : "revoca (revocada_por)"
+    usuarios ||--o| preguntas_seguridad_usuario : "configura (usuario_id)"
     usuarios ||--o{ usuarios : "aprueba (aprobado_por_id)"
     usuarios ||--o{ libros : "registra (registrado_por_id)"
     usuarios ||--o{ ejemplares : "registra (registrado_por_id)"
@@ -107,6 +110,29 @@ erDiagram
         TIMESTAMPTZ usado_en
         VARCHAR ip_solicitud
         TIMESTAMPTZ created_at
+    }
+
+    sesiones_usuario {
+        UUID id PK
+        UUID usuario_id FK
+        UUID jti UK
+        VARCHAR user_agent
+        INET ip
+        VARCHAR dispositivo
+        TIMESTAMPTZ creada_en
+        TIMESTAMPTZ ultima_actividad_en
+        TIMESTAMPTZ expira_en
+        TIMESTAMPTZ revocada_en
+        UUID revocada_por FK
+    }
+
+    preguntas_seguridad_usuario {
+        UUID usuario_id PK,FK
+        VARCHAR pregunta
+        TEXT respuesta_hash
+        INT intentos_fallidos
+        TIMESTAMPTZ bloqueada_hasta
+        TIMESTAMPTZ actualizada_en
     }
 
     categorias {
@@ -284,7 +310,7 @@ erDiagram
 | `nivel_log` | `INFO`, `WARNING`, `CRITICO`, `SEGURIDAD`, `SYNC_OFFLINE` |
 | `estado_solicitud_autoprestamo` | `PENDIENTE`, `AUTORIZADA`, `CANCELADA`, `EXPIRADA` |
 
-## Índices de Rendimiento (V1 + V2 + V4 + V6 + V7 + V9)
+## Índices de Rendimiento (V1 + V2 + V4 + V6 + V7 + V9 + V10)
 
 | Índice | Tabla | Columnas / Expresión | Tipo | Migración | Propósito |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -311,3 +337,5 @@ erDiagram
 | `idx_cola_sync_bibliotecario_id` | `cola_sincronizacion_offline` | `bibliotecario_id` | B-Tree | `V4` | Consulta de historial y bitácora offline por operador |
 | `idx_tokens_recuperacion_password_usuario_id` | `tokens_recuperacion_password` | `usuario_id` | B-Tree | `V9` | Búsqueda e invalidación de tokens vigentes por usuario |
 | `idx_tokens_recuperacion_password_expira_en` | `tokens_recuperacion_password` | `expira_en` | B-Tree | `V9` | Consulta y limpieza de tokens expirados |
+| `idx_sesiones_usuario_activas` | `sesiones_usuario` | `usuario_id` (`WHERE revocada_en IS NULL`) | B-Tree parcial | `V10` | Listado de sesiones activas por usuario y cierre remoto |
+| `idx_sesiones_usuario_expira_en` | `sesiones_usuario` | `expira_en` | B-Tree | `V10` | Consulta y limpieza de sesiones expiradas |
