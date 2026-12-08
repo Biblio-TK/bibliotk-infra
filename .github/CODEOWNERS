@@ -1,12 +1,10 @@
 # =============================================================================
-# CODEOWNERS - Gobernanza de Infraestructura y Base de Datos (Biblio-TK)
+# CODEOWNERS - Biblio-TK
 # =============================================================================
+# El ruleset de la rama por defecto y de `main` exige 1 aprobación de un code
+# owner. Los revisores son el Product Owner (@EGuereca) y el Scrum Master
+# (@LGSUSDLR): basta la aprobación de uno de los dos. Si el autor del PR es uno
+# de ellos, aprueba el otro.
+# Política completa: bibliotk-docs/Unidad3/07-git-y-politicas-pr.md
 
-# Propietarios globales del repositorio de infraestructura
-*                   @EGuereca
-
-# Esquema SQL, migraciones Flyway y documentación ER requieren revisión de DBA/Arquitecto
-/database/          @EGuereca
-/docker-compose.yml @EGuereca
-/nginx/             @EGuereca
-/.github/           @EGuereca
+* @EGuereca @LGSUSDLR
