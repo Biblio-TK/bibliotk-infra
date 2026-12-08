@@ -157,6 +157,14 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD es obligatorio en produccion}
       S3_FORCE_PATH_STYLE: "true"
       UPLOADS_PUBLIC_PREFIX: /uploads
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST es obligatorio en produccion}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Biblio-TK <no-reply@bibliotk.local>}
+      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL es obligatorio en produccion}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
     expose:
       - "3000"
     volumes:
