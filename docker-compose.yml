@@ -116,6 +116,19 @@ services:
       - bibliotk-net
 
   # ---------------------------------------------------------------------------
+  # 3.3. Servidor SMTP de Desarrollo y Bandeja Web (Mailpit) - Arranca por defecto
+  # ---------------------------------------------------------------------------
+  mailpit:
+    image: ${MAILPIT_IMAGE:-axllent/mailpit:latest}
+    container_name: bibliotk-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    networks:
+      - bibliotk-net
+
+  # ---------------------------------------------------------------------------
   # 4. API Backend (NestJS) - Profiles: full, apps
   # ---------------------------------------------------------------------------
   backend:
@@ -155,6 +168,14 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-bibliotk123456}
       S3_FORCE_PATH_STYLE: "true"
       UPLOADS_PUBLIC_PREFIX: /uploads
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Biblio-TK <no-reply@bibliotk.local>}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
     volumes:
       - ./assets:/usr/src/app/public/assets:ro
     ports:
@@ -174,6 +195,8 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     networks:
       - bibliotk-net
 

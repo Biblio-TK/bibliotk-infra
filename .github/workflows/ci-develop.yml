@@ -40,6 +40,8 @@ jobs:
           FRONTEND_IMAGE="ghcr.io/biblio-tk/bibliotk-frontend:develop" \
           MINIO_ROOT_USER="ci_minio_admin" \
           MINIO_ROOT_PASSWORD="ci_minio_strong_password_2026" \
+          SMTP_HOST="smtp.example.org" \
+          FRONTEND_URL="https://biblioteca.utt.edu.mx" \
           docker compose -f docker-compose.prod.yml config -q
           bash -n scripts/deploy-vps.sh scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
 

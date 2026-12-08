@@ -1,6 +1,6 @@
 # Diagrama Entidad-Relación (ER) - Biblio-TK
 
-Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql), [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql), [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql), [`V6__libros_costo_estimado.sql`](../migrations/V6__libros_costo_estimado.sql) y [`V7__solicitudes_autoprestamo.sql`](../migrations/V7__solicitudes_autoprestamo.sql).
+Este documento contiene la representación viva y exacta del esquema de base de datos PostgreSQL definido en [`V1__initial_schema.sql`](../migrations/V1__initial_schema.sql), extendido en [`V2__optimize_catalog_indexes.sql`](../migrations/V2__optimize_catalog_indexes.sql), [`V3__add_usuarios_consentimiento_datos.sql`](../migrations/V3__add_usuarios_consentimiento_datos.sql), [`V4__offline_sync_indexes.sql`](../migrations/V4__offline_sync_indexes.sql), [`V5__add_mfa.sql`](../migrations/V5__add_mfa.sql), [`V6__libros_costo_estimado.sql`](../migrations/V6__libros_costo_estimado.sql), [`V7__solicitudes_autoprestamo.sql`](../migrations/V7__solicitudes_autoprestamo.sql), [`V8__update_max_renovaciones_default.sql`](../migrations/V8__update_max_renovaciones_default.sql) y [`V9__password_reset.sql`](../migrations/V9__password_reset.sql).
 
 > **Regla de Gobernanza:** Cualquier migración incremental (`V2__...`, `V3__...`) requiere actualizar obligatoriamente este diagrama en el mismo Pull Request.
 
@@ -12,6 +12,7 @@ erDiagram
     usuarios ||--o| mfa_credenciales : "configura MFA (usuario_id)"
     usuarios ||--o{ mfa_codigos_respaldo : "respaldo MFA (usuario_id)"
     usuarios ||--o{ mfa_pruebas_consumidas : "consume pruebas step-up (usuario_id)"
+    usuarios ||--o{ tokens_recuperacion_password : "genera (usuario_id)"
     usuarios ||--o{ usuarios : "aprueba (aprobado_por_id)"
     usuarios ||--o{ libros : "registra (registrado_por_id)"
     usuarios ||--o{ ejemplares : "registra (registrado_por_id)"
@@ -43,6 +44,7 @@ erDiagram
         VARCHAR apellidos
         VARCHAR email UK
         TEXT password_hash
+        TIMESTAMPTZ password_actualizado_en
         VARCHAR telefono
         TEXT fotografia_url
         VARCHAR carrera_o_area
@@ -95,6 +97,16 @@ erDiagram
         UUID jti PK
         UUID usuario_id FK
         TIMESTAMPTZ expira_en
+    }
+
+    tokens_recuperacion_password {
+        UUID id PK
+        UUID usuario_id FK
+        TEXT token_hash UK
+        TIMESTAMPTZ expira_en
+        TIMESTAMPTZ usado_en
+        VARCHAR ip_solicitud
+        TIMESTAMPTZ created_at
     }
 
     categorias {
@@ -272,7 +284,7 @@ erDiagram
 | `nivel_log` | `INFO`, `WARNING`, `CRITICO`, `SEGURIDAD`, `SYNC_OFFLINE` |
 | `estado_solicitud_autoprestamo` | `PENDIENTE`, `AUTORIZADA`, `CANCELADA`, `EXPIRADA` |
 
-## Índices de Rendimiento (V1 + V2 + V4 + V6 + V7)
+## Índices de Rendimiento (V1 + V2 + V4 + V6 + V7 + V9)
 
 | Índice | Tabla | Columnas / Expresión | Tipo | Migración | Propósito |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -297,3 +309,5 @@ erDiagram
 | `idx_solicitudes_autoprestamo_ejemplares_solicitud` | `solicitudes_autoprestamo_ejemplares` | `solicitud_id` | B-Tree | `V7` | Hidratación en lote de ejemplares por solicitud |
 | `idx_solicitudes_autoprestamo_ejemplares_ejemplar` | `solicitudes_autoprestamo_ejemplares` | `ejemplar_id` | B-Tree | `V7` | Auditoría y trazabilidad por ejemplar solicitado |
 | `idx_cola_sync_bibliotecario_id` | `cola_sincronizacion_offline` | `bibliotecario_id` | B-Tree | `V4` | Consulta de historial y bitácora offline por operador |
+| `idx_tokens_recuperacion_password_usuario_id` | `tokens_recuperacion_password` | `usuario_id` | B-Tree | `V9` | Búsqueda e invalidación de tokens vigentes por usuario |
+| `idx_tokens_recuperacion_password_expira_en` | `tokens_recuperacion_password` | `expira_en` | B-Tree | `V9` | Consulta y limpieza de tokens expirados |

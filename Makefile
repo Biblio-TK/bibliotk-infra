@@ -5,7 +5,7 @@
 PROD_ENV_FILE ?= $(if $(wildcard .env.prod),.env.prod,.env)
 PROD_COMPOSE = docker compose --env-file $(PROD_ENV_FILE) -f docker-compose.prod.yml
 
-.PHONY: help up-db up-storage up-full up-prod up-prod-ghcr down-prod logs-prod config-prod seed-prod gen-ssl migrate reset-db logs down backup backup-weekly restore
+.PHONY: help up-db up-storage up-full up-prod up-prod-ghcr down-prod logs-prod config-prod seed-prod gen-ssl migrate reset-db logs down backup backup-weekly restore mailpit
 
 .DEFAULT_GOAL := help
 
@@ -19,8 +19,8 @@ up-storage: ## Levanta MinIO e inicializa el bucket público de uploads
 	docker compose up -d minio
 	docker compose run --rm minio-init
 
-up-db: ## Levanta PostgreSQL (db), MinIO, ejecuta migraciones Flyway y levanta Adminer
-	docker compose up -d db adminer minio
+up-db: ## Levanta PostgreSQL (db), MinIO, Mailpit, ejecuta migraciones Flyway y levanta Adminer
+	docker compose up -d db adminer minio mailpit
 	docker compose run --rm flyway migrate
 	docker compose run --rm minio-init
 
@@ -74,3 +74,13 @@ backup-weekly: ## Ejecuta un respaldo diario + copia semanal en ./backups/weekly
 
 restore: ## Restaura un respaldo (.dump, .sql.gz, .sql o .enc) (Uso: make restore FILE=backups/daily/archivo.dump [FORCE=1])
 	./scripts/restore-db.sh $(if $(FORCE),--force,) $(FILE)
+
+mailpit: ## Muestra y abre la interfaz web de Mailpit (http://localhost:8025)
+	@PORT=$${MAILPIT_UI_PORT:-8025}; \
+	URL="http://localhost:$${PORT}"; \
+	echo "Mailpit UI disponible en: $${URL} (SMTP en localhost:$${MAILPIT_SMTP_PORT:-1025})"; \
+	if command -v xdg-open >/dev/null 2>&1 && [ -n "$${DISPLAY:-$${WAYLAND_DISPLAY:-}}" ]; then \
+		xdg-open "$${URL}" >/dev/null 2>&1 & \
+	elif command -v open >/dev/null 2>&1; then \
+		open "$${URL}" >/dev/null 2>&1 & \
+	fi
