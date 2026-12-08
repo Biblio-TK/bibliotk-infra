@@ -149,3 +149,14 @@ WHERE NOT EXISTS (
     SELECT 1 FROM logs_sistema
     WHERE modulo = 'SISTEMA' AND accion = 'INICIALIZACION_BD'
 );
+
+-- 7. Pregunta de seguridad de prueba para el lector de desarrollo (V11).
+--    Respuesta normalizada: firulais (solo se guarda su hash bcrypt).
+INSERT INTO preguntas_seguridad_usuario (usuario_id, pregunta, respuesta_hash)
+SELECT
+    id,
+    '¿Cómo se llamaba tu primera mascota?',
+    '$2b$10$SUj.AVFgTl4ZSHbQFFL46OD0g0J9hVK/hm3WI8DenL.pCbahGmCWC'
+FROM usuarios
+WHERE matricula_o_identificador = '20260001'
+ON CONFLICT (usuario_id) DO NOTHING;
