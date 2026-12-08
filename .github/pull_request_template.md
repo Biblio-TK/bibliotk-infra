@@ -19,3 +19,10 @@ Describe brevemente los cambios de infraestructura, configuración de red o migr
 - [ ] **Verificación Local:**
   - [ ] `docker compose --profile full config -q` ejecutado sin errores.
   - [ ] `make reset-db` aplicó todas las migraciones y seeds de Flyway exitosamente.
+
+## Vinculación y revisión
+
+- [ ] **Issue vinculado:** el PR cierra su issue con `Closes #N` (o `Closes Biblio-TK/<repo>#N`).
+- [ ] **Rama actualizada:** se integró `origin/develop` (`git fetch && git rebase origin/develop`) y se resolvieron los conflictos sin descartar cambios ajenos.
+- [ ] **CI en verde:** el check obligatorio del repositorio pasa.
+- [ ] **Revisión:** se solicitó revisión a un code owner (PO o SM) y se respondieron y resolvieron todas las conversaciones.

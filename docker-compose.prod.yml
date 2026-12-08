@@ -1,0 +1,309 @@
+# =============================================================================
+# Orquestación Standalone de Producción - Biblio-TK (RNF-02, Riesgos #9 y #12)
+# Uso: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Garantías:
+#   - Sin Adminer ni exposición pública de puertos internos (5432, 3000, 9000)
+#   - Flyway ejecuta exclusivamente database/migrations/ (sin seeds de desarrollo)
+#   - Variables críticas obligatorias sin fallbacks inseguros (${VAR:?error})
+#   - Redes segmentadas: public-net (Nginx/Frontend/edge) e internal-net (BD/Interno)
+#   - Nginx/Frontend sin acceso directo a PostgreSQL
+#   - Límites de CPU/RAM y rotación de logs json-file en todos los servicios
+# =============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Base de Datos Relacional (PostgreSQL 16) - Solo internal-net
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: bibliotk-db-prod
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER es obligatorio en produccion}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio en produccion}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME es obligatorio en produccion}
+    expose:
+      - "5432"
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *default-logging
+    networks:
+      - internal-net
+
+  # ---------------------------------------------------------------------------
+  # 2. Migraciones SQL (Flyway 10) - Exclusivamente database/migrations (sin seeds)
+  # ---------------------------------------------------------------------------
+  flyway:
+    image: flyway/flyway:10-alpine
+    container_name: bibliotk-flyway-prod
+    restart: "no"
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/${DB_NAME:?DB_NAME es obligatorio en produccion}
+      FLYWAY_USER: ${DB_USER:?DB_USER es obligatorio en produccion}
+      FLYWAY_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio en produccion}
+      FLYWAY_CONNECT_RETRIES: 15
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql/migrations
+    volumes:
+      - ./database/migrations:/flyway/sql/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *default-logging
+    networks:
+      - internal-net
+
+  # ---------------------------------------------------------------------------
+  # 3. Almacenamiento de Objetos S3-Compatible (MinIO)
+  # ---------------------------------------------------------------------------
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: bibliotk-minio-prod
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER es obligatorio en produccion}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD es obligatorio en produccion}
+    expose:
+      - "9000"
+    volumes:
+      - minio_data_prod:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *default-logging
+    networks:
+      - public-net
+      - internal-net
+
+  # ---------------------------------------------------------------------------
+  # 4. Inicialización idempotente del Bucket de Producción en MinIO
+  # ---------------------------------------------------------------------------
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-pgsty/mc:latest}
+    container_name: bibliotk-minio-init-prod
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER es obligatorio en produccion}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD es obligatorio en produccion}
+      MINIO_BUCKET: ${MINIO_BUCKET:-bibliotk-uploads}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$MINIO_BUCKET" &&
+        mc anonymous set download "local/$$MINIO_BUCKET"
+    mem_limit: 256m
+    cpus: 0.25
+    logging: *default-logging
+    networks:
+      - internal-net
+
+  # ---------------------------------------------------------------------------
+  # 5. API Backend (NestJS multi-stage producción, usuario no-root node)
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: ${BACKEND_CONTEXT:-../bibliotk-backend}
+      dockerfile: ${BACKEND_PROD_DOCKERFILE:-Dockerfile}
+      target: production
+    image: ${BACKEND_IMAGE:-bibliotk-backend:prod}
+    container_name: bibliotk-backend-prod
+    restart: always
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${DB_USER:?DB_USER es obligatorio en produccion}:${DB_PASSWORD:?DB_PASSWORD es obligatorio en produccion}@db:5432/${DB_NAME:?DB_NAME es obligatorio en produccion}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio en produccion}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      MFA_ENFORCED: ${MFA_ENFORCED:-true}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY es obligatorio en produccion}
+      MFA_ISSUER: ${MFA_ISSUER:-Biblio-TK}
+      CORS_ORIGIN: ${CORS_ORIGIN:?CORS_ORIGIN es obligatorio en produccion}
+      GOOGLE_BOOKS_API_URL: ${GOOGLE_BOOKS_API_URL:-https://www.googleapis.com/books/v1/volumes}
+      OPEN_LIBRARY_API_URL: ${OPEN_LIBRARY_API_URL:-https://openlibrary.org/api/books}
+      EXTERNAL_API_TIMEOUT_MS: ${EXTERNAL_API_TIMEOUT_MS:-4000}
+      RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:?RECAPTCHA_SECRET_KEY es obligatorio en produccion}
+      RECAPTCHA_VERIFY_URL: ${RECAPTCHA_VERIFY_URL:-https://www.google.com/recaptcha/api/siteverify}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${MINIO_BUCKET:-bibliotk-uploads}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER es obligatorio en produccion}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD es obligatorio en produccion}
+      S3_FORCE_PATH_STYLE: "true"
+      UPLOADS_PUBLIC_PREFIX: /uploads
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST es obligatorio en produccion}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Biblio-TK <no-reply@bibliotk.local>}
+      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL es obligatorio en produccion}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
+    expose:
+      - "3000"
+    volumes:
+      - ./assets:/app/public/assets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    cpus: 1.0
+    logging: *default-logging
+    networks:
+      - public-net
+      - internal-net
+
+  # ---------------------------------------------------------------------------
+  # 6. Frontend Angular SPA/PWA compilado (multi-stage producción) - Solo public-net
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-../bibliotk-frontend}
+      dockerfile: ${FRONTEND_PROD_DOCKERFILE:-Dockerfile}
+      target: runtime
+      args:
+        RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
+    image: ${FRONTEND_IMAGE:-bibliotk-frontend:prod}
+    container_name: bibliotk-frontend-prod
+    restart: always
+    environment:
+      RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:?RECAPTCHA_SITE_KEY es obligatorio en produccion}
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/manifest.webmanifest > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *default-logging
+    networks:
+      - public-net
+
+  # ---------------------------------------------------------------------------
+  # 7. Reverse Proxy Edge TLS/HTTPS (Nginx) - ÚNICO servicio expuesto al exterior
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: bibliotk-nginx-prod
+    restart: always
+    ports:
+      - "${NGINX_BIND_ADDRESS:-0.0.0.0}:${NGINX_PORT:-80}:80"
+      - "${NGINX_BIND_ADDRESS:-0.0.0.0}:${NGINX_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./assets:/usr/share/nginx/infra/assets:ro
+      - ${SSL_CERTS_DIR:-./nginx/certs}:/etc/nginx/certs:ro
+      - ${CERTBOT_WWW_DIR:-./nginx/certbot}:/var/www/certbot:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sfk https://127.0.0.1:443/manifest.webmanifest > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
+    networks:
+      - public-net
+
+  # ---------------------------------------------------------------------------
+  # 8. Respaldos Automatizados de PostgreSQL (Riesgos #9 y #12) - Solo internal-net
+  # ---------------------------------------------------------------------------
+  db-backup:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backup
+    image: bibliotk-db-backup:prod
+    container_name: bibliotk-db-backup-prod
+    restart: always
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+      BACKUP_EXEC_MODE: direct
+      BACKUP_DIR: /backups
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:?DB_USER es obligatorio en produccion}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio en produccion}
+      DB_NAME: ${DB_NAME:?DB_NAME es obligatorio en produccion}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-7}
+      BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-4}
+      BACKUP_WEEKLY_DAY: ${BACKUP_WEEKLY_DAY:-7}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      BACKUP_ENCRYPTION_KEY_FILE: ${BACKUP_ENCRYPTION_KEY_FILE:-}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    cpus: 0.25
+    logging: *default-logging
+    networks:
+      - internal-net
+
+volumes:
+  pgdata_prod:
+    name: bibliotk-pgdata-prod
+  minio_data_prod:
+    name: bibliotk-minio-prod
+
+networks:
+  public-net:
+    name: bibliotk-public-net
+    driver: bridge
+  internal-net:
+    name: bibliotk-internal-net
+    driver: bridge
+    internal: true

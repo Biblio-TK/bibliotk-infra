@@ -4,10 +4,14 @@
 .env.*.local
 !.env.example
 
-# Respaldos de base de datos pesados
+# Respaldos de base de datos pesados y archivos cifrados
 backups/*.sql
 backups/*.sql.gz
 backups/*.dump
+backups/*.enc
+backups/daily/*
+backups/weekly/*
+backups/pre-restore/*
 !backups/.gitkeep
 
 # Archivos temporales y del sistema operativo
@@ -24,3 +28,14 @@ Thumbs.db
 
 # Asegurar versionado completo de database/
 !database/**
+
+# Certificados SSL generados localmente y retos ACME (no versionar claves privadas)
+nginx/certs/*.pem
+nginx/certs/*.key
+nginx/certs/*.crt
+nginx/certs/*.csr
+nginx/certs/*.srl
+nginx/certbot/*
+!nginx/certs/.gitkeep
+!nginx/certbot/.gitkeep
+.env.prod

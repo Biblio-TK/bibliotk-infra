@@ -9,11 +9,14 @@ on:
     branches:
       - develop
       - main
+  workflow_dispatch:
 
 jobs:
   validate-infra:
     name: Validate Docker Compose, Nginx & Flyway SQL
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: 1. Checkout repository
@@ -22,11 +25,35 @@ jobs:
       - name: 2. Copy .env.example to .env
         run: cp .env.example .env
 
-      - name: 3. Validate Docker Compose syntax
-        run: docker compose --profile full config -q
+      - name: 3. Validate Docker Compose syntax (dev & standalone prod)
+        run: |
+          docker compose --profile full config -q
+          DB_USER="ci_prod_user" \
+          DB_PASSWORD="ci_prod_strong_password_2026" \
+          DB_NAME="bibliotk_prod" \
+          JWT_SECRET="ci-super-secret-jwt-key-minimum-32-characters" \
+          MFA_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
+          CORS_ORIGIN="https://biblioteca.utt.edu.mx" \
+          RECAPTCHA_SECRET_KEY="ci_recaptcha_secret_key" \
+          RECAPTCHA_SITE_KEY="ci_recaptcha_site_key" \
+          BACKEND_IMAGE="ghcr.io/biblio-tk/bibliotk-backend:develop" \
+          FRONTEND_IMAGE="ghcr.io/biblio-tk/bibliotk-frontend:develop" \
+          MINIO_ROOT_USER="ci_minio_admin" \
+          MINIO_ROOT_PASSWORD="ci_minio_strong_password_2026" \
+          SMTP_HOST="smtp.example.org" \
+          FRONTEND_URL="https://biblioteca.utt.edu.mx" \
+          docker compose -f docker-compose.prod.yml config -q
+          bash -n scripts/deploy-vps.sh scripts/backup-db.sh scripts/restore-db.sh docker/backup-entrypoint.sh
 
-      - name: 4. Validate Nginx configuration
-        run: docker run --rm -v $(pwd)/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+      - name: 4. Validate Nginx configuration (dev & prod)
+        run: |
+          ./scripts/generate-ssl-certs.sh --force
+          docker run --rm -v $(pwd)/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+          docker run --rm \
+            -v $(pwd)/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro \
+            -v $(pwd)/nginx/snippets:/etc/nginx/snippets:ro \
+            -v $(pwd)/nginx/certs:/etc/nginx/certs:ro \
+            nginx:alpine nginx -t
 
       - name: 5. Start PostgreSQL and run real Flyway SQL migrations
         run: |
@@ -38,3 +65,43 @@ jobs:
       - name: 6. Tear down containers and volumes
         if: always()
         run: docker compose down -v --remove-orphans
+
+  deploy-infra:
+    name: Deploy Infrastructure & Migrations to VPS
+    needs: validate-infra
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-infra-develop
+      cancel-in-progress: false
+    permissions:
+      contents: read
+
+    steps:
+      - name: Deploy infrastructure to VPS via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
+        run: |
+          if [ -z "${VPS_HOST:-}" ] || [ -z "${VPS_USER:-}" ] || [ -z "${VPS_SSH_KEY:-}" ]; then
+            echo "::notice::Secrets de VPS (VPS_HOST/VPS_USER/VPS_SSH_KEY) aún no configurados; se omite el despliegue remoto."
+            exit 0
+          fi
+
+          DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/bibliotk/bibliotk-infra}"
+          SSH_PORT="${VPS_PORT:-22}"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          trap 'rm -f ~/.ssh/id_deploy' EXIT
+
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new \
+            "${VPS_USER}@${VPS_HOST}" \
+            "cd '${DEPLOY_PATH}' && ./scripts/deploy-vps.sh infra"
